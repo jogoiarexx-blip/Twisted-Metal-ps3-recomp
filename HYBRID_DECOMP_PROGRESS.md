@@ -79,3 +79,17 @@ So the archive loads are a request pump inside the frame callee `func_00692918` 
 filled elsewhere (WorldLoader::loadGame fills it with the in-game car list). The car-archive path strings are `cars/`, `rcars/`, `cars/skpacks/` at ELF offset 0xC6E2A0.
 Open question: whether VehicleSelect ever enqueues a request for the displayed car (the queue is empty or never enqueued during the select screen). Next: dump the
 request queue of func_00692918 during VehicleSelect vs during loadGame to see what an entry looks like and who writes it.
+
+### Archive-request chain (TM_STREAMCHAIN, 2026-11-28) -- corrects the previous entry
+The earlier "opened by func_00692918+0x836E" attribution is an artefact of the function-extent table (func_00692918 is a 12-byte stub). Real chain for every archive stream
+open (ui, globals, cars/*, rcars/*, levels/*): `func_00360888 -> func_0035FD84 -> func_0035FB1C -> func_00360C3C (ArchiveLoader open)`. `ui`/`globals` open at boot; the `cars/`,
+`rcars/` archives and the level only at `WorldLoader::loadGame`. The vehicle-select screen opens no archive in RECOMP.
+
+### CP-3D-01 differential vs RPCS3 -- CONFIRMADO (file sequence)  [RPCS3 1.06 reference, keyboard-driven via tools/rpcs3/rpcs3_nav.ps1]
+RPCS3 log (sys_fs_open, ref100 copy, run navigated menu -> mode select -> setup -> vehicle select -> loadGame): after `ui/ui.ltn` (1:05) the original opens only
+`sky_shell.rtt`, `shell_mc2.xvag`, `storybkg_st.rtt`; **no `cars/*.psarc` or other geometry opens until `shell_into_game` / loadGame (3:09)**, where `cars/trailer|suv|fodder.psarc`, `rcars/*`,
+`chars/suburbs_ai.psarc` and `levels/suburbs.psarc` open -- exactly RECOMP's pattern. So "model never requested" (situation A) is NOT the divergence: the original also loads no
+car/character geometry files for the menu/vehicle-select scenes. Their geometry must already be resident from the boot-time `ui` archive (ui.ngp 59 MB / ui.vram), and the missing piece in RECOMP is
+the PPU-side scene submission (no depth-tested 3D pass is ever issued, see CP-3D-01 draw CSVs). Next: find the 3D-viewer render entry (the pass that sets a zeta/depth target) in the UiState render
+path and why it is skipped (gate/flag, or a job result it consumes).
+Caveat: reference is the 1.06 patch build; 1.00 does not boot in RPCS3.

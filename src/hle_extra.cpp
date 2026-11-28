@@ -902,6 +902,7 @@ static void tm_thread_hit(const char* name)
         fflush(stderr);
     }
 }
+extern "C" void ppu_log_host_chain(const char* tag);
 /* TM_NAV_STATE=<file>: test-tool hook (tools/nav). Publishes the active UiState vtable / in-game tick so an
  * external driver can answer through the original cellPad path (PAD_FILE). Observation only: it never calls
  * changeState and never alters game state. Off (one cached getenv) unless the env var is set. */
@@ -2030,6 +2031,7 @@ void func_00360C3C(ppu_context* ctx)
         if (strstr(nm, "suburbs.pgm")) g_sub_pgm_fh = fh;
         fprintf(stderr, "[stream-open] path='%s' arg0=0x%08X fh=0x%08X sched=0x%08X lr=0x%08X\n",
                 nm, a3, fh, vm_read32(a3 + 4), (uint32_t)ctx->lr);
+        if (tm_env_bool("TM_STREAMCHAIN", 0)) ppu_log_host_chain(nm);
         fflush(stderr);
     }
 }
