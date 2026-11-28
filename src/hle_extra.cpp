@@ -1623,6 +1623,14 @@ void func_0020C7F8(ppu_context* ctx) {
         }
     }
     tm_fe_tick(ctx);
+    { /* TM_WORLDRC_NATIVE=1: keep the original return value instead of forcing 1 (and histogram it). */
+        static int nat = -1; if (nat < 0) nat = tm_env_bool("TM_WORLDRC_NATIVE", 0);
+        if (nat) {
+            static long h[4]; const int k = orig_rc == 0 ? 0 : orig_rc == 1 ? 1 : 2; h[k]++;
+            static long n = 0; if ((++n % 200) == 1) fprintf(stderr, "[worldrc] n=%ld rc0=%ld rc1=%ld other=%ld (last 0x%llX)\n", n, h[0], h[1], h[2], (unsigned long long)orig_rc);
+            return;
+        }
+    }
     ctx->gpr[3] = 1;
 }
 void func_003A82C8_lifted(ppu_context* ctx);
@@ -3120,6 +3128,45 @@ static void tm_vt_trace(const char* n, ppu_context* ctx, int exit_)
 }
 #define TM_VT_WRAP(NAME) void NAME##_lifted(ppu_context*); void NAME(ppu_context* ctx) { tm_vt_trace(#NAME, ctx, 0); NAME##_lifted(ctx); tm_vt_trace(#NAME, ctx, 1); }
 TM_VT_WRAP(func_003CCA3C) TM_VT_WRAP(func_003CD088) TM_VT_WRAP(func_003CCEE8) TM_VT_WRAP(func_0048C8BC) TM_VT_WRAP(func_0048D728)
+#endif
+#if defined(TM_FRAME_COUNTERS) && __has_include("tm_scene_probe.inc")
+/* TM_SCENEPROBE=<sec>: per-function hit counts (and the window delta) for every lifted function that emits the RSX depth-test-enable method.
+ * Compare a menu run with a run that renders 3D to see which candidate render function the menu never reaches. */
+static volatile long g_sp_hits[256]; static const char* g_sp_names[256]; static int g_sp_n = 0;
+static void tm_sp_report()
+{
+    static int sec = -1; if (sec < 0) sec = (getenv("TM_SCENEPROBE") ? atoi(getenv("TM_SCENEPROBE")) : 0);
+    if (sec <= 0) return;
+    static std::once_flag once;
+    std::call_once(once, [] { std::thread([] { static long prev[256]; for (;;) { Sleep(sec * 1000);
+        std::string line = "[sceneprobe]"; for (int i = 0; i < g_sp_n; i++) { long h = g_sp_hits[i]; if (h != prev[i]) { char b[64]; snprintf(b, sizeof b, " %s=%ld(+%ld)", g_sp_names[i], h, h - prev[i]); line += b; prev[i] = h; } }
+        fprintf(stderr, "%s\n", line.c_str()); fflush(stderr); } }).detach(); });
+}
+#define TM_SP_WRAP(N) void func_##N##_lifted(ppu_context*); static int g_sp_i_##N = [] { g_sp_names[g_sp_n] = "f" #N; return g_sp_n++; }();     void func_##N(ppu_context* ctx) { g_sp_hits[g_sp_i_##N]++; tm_sp_report(); func_##N##_lifted(ctx); }
+#include "tm_scene_probe.inc"
+#endif
+#if defined(TM_FRAME_COUNTERS)
+/* TM_SCENEGATE=1: the 3D scene render function (found with TM_SCENEPROBE) returns early unless this+0x1148 != 0 and byte 0x00F2C43A != 0. */
+void func_006AD9DC_lifted(ppu_context*); void func_006ADB00_lifted(ppu_context*);
+static void tm_sg_log(const char* n, ppu_context* ctx, uint32_t a)
+{
+    static int on = -1; if (on < 0) on = tm_env_bool("TM_SCENEGATE", 0);
+    if (!on) return; if ((uint32_t)ctx->lr < 0x0010FD68u || (uint32_t)ctx->lr > 0x00110800u) return; /* only calls made by the scene render function */
+    static long c[3]; static std::mutex mx; std::lock_guard<std::mutex> lg(mx);
+    const int k = n[10] == '9' ? 0 : n[10] == 'B' ? 1 : 2; if ((c[k]++ % 240) == 0) fprintf(stderr, "[scenegate] %s(r3=0x%08X) -> 0x%08X (#%ld)\n", n, a, (uint32_t)ctx->gpr[3], c[k]);
+    if (k == 1 && (c[k] % 240) == 1) { const uint32_t o = (uint32_t)ctx->gpr[3]; if (o) fprintf(stderr, "[scenegate]   view obj 0x%08X: +0x08=0x%08X +0x8C=0x%08X +0x130=%d +0x00=0x%08X\n", o, vm_read32(o + 8), vm_read32(o + 0x8C), (int)(int8_t)vm_read8(o + 0x130), vm_read32(o)); }
+}
+void func_006AD9DC(ppu_context* ctx) { const uint32_t a = (uint32_t)ctx->gpr[3]; func_006AD9DC_lifted(ctx); tm_sg_log("func_006AD9DC", ctx, a); }
+void func_006ADB00(ppu_context* ctx) { const uint32_t a = (uint32_t)ctx->gpr[3]; func_006ADB00_lifted(ctx); tm_sg_log("func_006ADB00", ctx, a); }
+void func_0010FD68_lifted(ppu_context*);
+void func_0010FD68(ppu_context* ctx)
+{
+    static int on = -1; if (on < 0) on = tm_env_bool("TM_SCENEGATE", 0);
+    if (on) { static long n = 0; if ((n++ % 120) == 0)
+        fprintf(stderr, "[scenegate] #%ld this=0x%08X +0x1148=%u glob[0xF2C43A]=%u lr=0x%08X ui_vt=0x%08X\n", n, (uint32_t)ctx->gpr[3],
+                vm_read8((uint32_t)ctx->gpr[3] + 0x1148u), vm_read8(0x00F2C43Au), (uint32_t)ctx->lr, 0u); }
+    func_0010FD68_lifted(ctx);
+}
 #endif
 volatile long g_tm_players_upd, g_tm_frame_upd;
 void func_000DB394_lifted(ppu_context* ctx);

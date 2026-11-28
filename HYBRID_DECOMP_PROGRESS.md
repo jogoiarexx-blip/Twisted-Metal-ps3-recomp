@@ -93,3 +93,15 @@ car/character geometry files for the menu/vehicle-select scenes. Their geometry 
 the PPU-side scene submission (no depth-tested 3D pass is ever issued, see CP-3D-01 draw CSVs). Next: find the 3D-viewer render entry (the pass that sets a zeta/depth target) in the UiState render
 path and why it is skipped (gate/flag, or a job result it consumes).
 Caveat: reference is the 1.06 patch build; 1.00 does not boot in RPCS3.
+
+### Scene-pass trace (TM_SCENEPROBE / TM_SCENEGATE / TM_WORLDRC_NATIVE, 2026-11-28)
+* `func_0020C7F8` (world step) native return is already 1 in the menu: the project's "force return 1" is a no-op, not the cause (TM_WORLDRC_NATIVE=1 shows rc1=201/201).
+* 91 lifted functions emit the RSX depth-test-enable method (tools/gen_scene_probe.py). In the menu 25 of them run every frame (the 2D/UI state setters, ~315 hits/10 s each);
+  66 never run, among them the roots `func_00146018`, `0017CB08` (-> 0017A638, 0017BB68), `001920D8`, `002CAFA0`, all called ONLY from `func_0010FD68`, plus `001F33E0`/`002D7C10`
+  (caller 001F3940), `0042C668`/`0042CACC` (0042CD88), `0056B4DC` (0056C59C), `005544F8`/`005AA100` (0065DED0), `00648AC4` (0065FC78).
+* `func_0010FD68` (scene render; called each frame from func_0064BA08 at lr 0x0064BD10, frame object 0x011D7960) IS entered and its two early-out gates are open
+  (`this+0x1148`=1, byte 0x00F2C43A=1). It then loops `i < [0x01A05C94]` (count byte, =1) over the pointer table at 0x01A00000 (`func_006ADB00(i)`), and renders an entry only if `entry+0x8C == 4`.
+  In the menu/vehicle-select the table entry points at non-view memory that changes between frames (0x15B5C910, 0x0178A0D0, NaN floats; +0x8C = 0): the entity list the renderer walks holds no 3D view/player.
+* So the 3D menu/showcase is not drawn because no 3D entity is registered in that table (or it is drawn by one of the other never-run roots). The question to answer next is who
+  populates `[0x01A00000 + 4*i]` / `[0x01A05C94]` (func_006AD9EC/6ADA38/6ADB40 family) in the original, i.e. what RPCS3 has there at the menu.
+* A diagnostic world-forcing run (TM_FORCEWORLD) was NOT used: the project rules forbid forced transitions as evidence.
