@@ -67,3 +67,6 @@ dumps/
 *.ppm
 capture_fb*.png
 gamedata/
+
+# local-only analysis of original binaries (never publish)
+decomp/analysis/local/
