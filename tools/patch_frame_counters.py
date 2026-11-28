@@ -9,8 +9,8 @@ Then add `#define TM_FRAME_COUNTERS 1` to a local, untracked src/tm_local.h and 
 are git-ignored; without this patch and macro the wrappers are not compiled and the build is unchanged."""
 import os, shutil, sys
 FUNCS = {'000': ['0010EF58', '0015F3B8', '0010ED40'],
-         '001': ['003C31D0', '003621DC', '0036181C', '002A0AF8', '0024D3FC'],
-         '002': ['005AF200', '005ABA58', '00610028', '005B0E0C', '005B0DD0', '005AF0D8', '005ABB70', '005511A4', '00535120', '004DE120'],
+         '001': ['003CCA3C', '003CD088', '003CCEE8', '003C31D0', '003621DC', '0036181C', '002A0AF8', '0024D3FC'],
+         '002': ['0048C8BC', '0048D728', '005AF200', '005ABA58', '00610028', '005B0E0C', '005B0DD0', '005AF0D8', '005ABB70', '005511A4', '00535120', '004DE120'],
          '003': ['00692918']}
 def main():
     d = sys.argv[1]; revert = '--revert' in sys.argv

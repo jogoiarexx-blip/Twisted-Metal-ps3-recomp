@@ -3104,6 +3104,21 @@ static void tm_fe_tick(ppu_context* ctx)
     }
 }
 
+#if defined(TM_FRAME_COUNTERS)
+/* TM_VEHTRACE=1: log entry/exit of the VehicleSelect onEnter/update and the car-manager calls it makes (first 40 each). */
+static void tm_vt_trace(const char* n, ppu_context* ctx, int exit_)
+{
+    static int on = -1; if (on < 0) on = tm_env_bool("TM_VEHTRACE", 0);
+    if (!on) return;
+    static std::map<std::string, int> cnt; static std::mutex mx; std::lock_guard<std::mutex> lg(mx);
+    int& c = cnt[std::string(n) + (exit_ ? "x" : "e")];
+    if (c++ >= 40) return;
+    if (!exit_) fprintf(stderr, "[vt] >%s lr=0x%08X r3=0x%08X r4=0x%08X r5=0x%08X r6=0x%08X\n", n, (uint32_t)ctx->lr, (uint32_t)ctx->gpr[3], (uint32_t)ctx->gpr[4], (uint32_t)ctx->gpr[5], (uint32_t)ctx->gpr[6]);
+    else fprintf(stderr, "[vt] <%s ret r3=0x%08X\n", n, (uint32_t)ctx->gpr[3]);
+}
+#define TM_VT_WRAP(NAME) void NAME##_lifted(ppu_context*); void NAME(ppu_context* ctx) { tm_vt_trace(#NAME, ctx, 0); NAME##_lifted(ctx); tm_vt_trace(#NAME, ctx, 1); }
+TM_VT_WRAP(func_003CCA3C) TM_VT_WRAP(func_003CD088) TM_VT_WRAP(func_003CCEE8) TM_VT_WRAP(func_0048C8BC) TM_VT_WRAP(func_0048D728)
+#endif
 volatile long g_tm_players_upd, g_tm_frame_upd;
 void func_000DB394_lifted(ppu_context* ctx);
 void func_000DB394(ppu_context* ctx) { g_tm_players_upd++; tm_thread_hit("players::update"); func_000DB394_lifted(ctx); }
