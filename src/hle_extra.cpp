@@ -911,9 +911,12 @@ static void tm_nav_publish(const char* kind, uint32_t a, uint32_t b)
     if (path == (const char*)1) path = getenv("TM_NAV_STATE");
     if (!path || !*path) return;
     static std::mutex mx; std::lock_guard<std::mutex> lg(mx);
-    static unsigned seq = 0;
-    FILE* f = fopen(path, "wb");
-    if (f) { fprintf(f, "%s 0x%08X %u %u %llu\n", kind, a, b, ++seq, (unsigned long long)GetTickCount64()); fclose(f); }
+    static unsigned seq = 0; static uint32_t vt = 0, cursor = 0xFFFFFFFFu, tick = 0, uiseq = 0;
+    if (kind[0] == 'u') { vt = a; cursor = 0xFFFFFFFFu; uiseq++; }   /* new state: cursor unknown until published */
+    else if (kind[0] == 'c') cursor = b;
+    else tick = b;
+    FILE* f = fopen(path, "wb");   /* one record holds everything: "S <vtable> <cursor> <game tick> <ui enter count> <seq> <ms>" */
+    if (f) { fprintf(f, "S 0x%08X %d %u %u %u %llu\n", vt, (int)cursor, tick, uiseq, ++seq, (unsigned long long)GetTickCount64()); fclose(f); }
 }
 static uint32_t g_ui_machine = 0;
 static uint32_t s_current_ui_vtable = 0;
@@ -1259,6 +1262,27 @@ void func_005BB358(ppu_context* ctx)
 {
     tm_set_main_ctx(ctx); tm_thread_hit("UiState::update");
     if (tm_force_state(ctx)) return;
+    { /* TM_NAV_STATE: publish the mode-select cursor (UiState+0x220 high byte, found with TM_NAV_DIFF) when it changes. */
+        static const char* np = (const char*)1; if (np == (const char*)1) np = getenv("TM_NAV_STATE");
+        if (np && *np && s_current_ui_vtable == 0x00CF0020u && g_ui_cur_state && tm_addr_ok(g_ui_cur_state)) {
+            static uint32_t last_cur = 0xFFFFFFFFu, last_st = 0;
+            const uint32_t cur = vm_read32(g_ui_cur_state + 0x220u) >> 24;
+            if (cur != last_cur || g_ui_cur_state != last_st) { last_cur = cur; last_st = g_ui_cur_state; tm_nav_publish("cur", s_current_ui_vtable, cur); }
+        }
+    }
+    { /* TM_NAV_DIFF=1: print word-level changes of the active UiState object between updates (finds cursor fields). */
+        static int on = -1; if (on < 0) on = tm_env_bool("TM_NAV_DIFF", 0);
+        if (on && g_ui_cur_state && tm_addr_ok(g_ui_cur_state)) {
+            static uint32_t prev_st = 0; static uint32_t snap[0x100];
+            const bool same = prev_st == g_ui_cur_state;
+            for (uint32_t i = 0; i < 0x100; i++) {
+                const uint32_t v = vm_read32(g_ui_cur_state + i * 4);
+                if (same && v != snap[i]) fprintf(stderr, "[navdiff] vt=0x%08X +0x%03X 0x%08X->0x%08X\n", s_current_ui_vtable, i * 4, snap[i], v);
+                snap[i] = v;
+            }
+            prev_st = g_ui_cur_state;
+        }
+    }
 
     const uint32_t fe_mgr = vm_read32(0x00F42288u);
     static bool fe_dumped = false;
