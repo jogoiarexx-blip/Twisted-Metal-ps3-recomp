@@ -2989,6 +2989,16 @@ extern "C" void tm_pool_tick(void)
           if (memcmp(cur, prev, sizeof cur)) { k++; memcpy(prev, cur, sizeof cur);
               fprintf(stderr, "[peek] 0x%08X: %08X %08X %08X %08X %08X %08X %08X %08X\n", g,
                       cur[0], cur[1], cur[2], cur[3], cur[4], cur[5], cur[6], cur[7]); } } }
+    /* TM_DUMPMEM=<hexaddr>:<hexlen>[,..] [TM_DUMPMEM_AT=<call#>]: write the guest ranges to dump_<addr>.bin once (diff against RPCS3). */
+    { static int calls = 0, done = 0; calls++;
+      const char* e = getenv("TM_DUMPMEM"); const char* at = getenv("TM_DUMPMEM_AT");
+      if (e && !done && calls >= (at ? atoi(at) : 800)) { done = 1;
+          const char* p = e;
+          while (*p) { char* q; uint32_t a = (uint32_t)strtoul(p, &q, 16); if (*q != ':') break;
+              uint32_t l = (uint32_t)strtoul(q + 1, &q, 16); char fn[64]; snprintf(fn, sizeof fn, "dump_%08X.bin", a);
+              if (FILE* f = fopen(fn, "wb")) { for (uint32_t i = 0; i < l; i++) { uint8_t b = vm_read8(a + i); fwrite(&b, 1, 1, f); } fclose(f); }
+              fprintf(stderr, "[dumpmem] %s %u bytes\n", fn, l); fflush(stderr);
+              if (*q != ',') break; p = q + 1; } } }
     const uint32_t v = vm_read32(0x019307D0u);
     if (v != last && n++ < 40) { char b[48]; snprintf(b, sizeof b, "change %08X->%08X", last, v); tm_pool_dump(b); }
     last = v;

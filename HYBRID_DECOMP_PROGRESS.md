@@ -127,3 +127,13 @@ drives RPCS3 to the main menu through that state. Evidence (RPCS3 at the main me
   not sufficient. Status: the NaN camera is fixed (CONFIRMADO); menu 3D character (CP-3D-02/03) still PENDENTE; the character's draw path is still unidentified (the original's menu loads
   no mesh files, so it comes from data already resident from boot / ui.psarc).
 * Next: find in RPCS3 which render root actually submits the Sweet Tooth draws (RSX capture or draw-call counter per root) and why the recomp does not enter it.
+
+### RPCS3 vs recomp memory diff at the main menu (2026-11-28) — result: no missing init found
+Tools: `TM_DUMPMEM=<hexaddr>:<hexlen>[,..]` (+`TM_DUMPMEM_AT=<tm_fe_tick call#>`) writes guest ranges from the recomp; `rpcs3_peek.ps1 -DumpAddr/-DumpLen` reads the same ranges from RPCS3
+(first row of the RPCS3 text dump is lost by the script: re-add 16 bytes when diffing). Ranges 0x011D7000 (frame object 0x011D7960 + stage tables), 0x01A05000 (view/aspect/cube tables), 0x014BE000 (UI world).
+* Frame object, stage tables and UI world are equal modulo heap-base high bytes (0x11/0x15/0x18xxxxxx in the recomp vs 0x40/0x44/0x47xxxxxx in RPCS3) and a few timing-dependent words.
+* View table: RPCS3 entry0 = 0x0178A0D0 (camera); the recomp entry0 alternates between 0x0178A0D0 and other objects over time. Safe-area rect at 0x01A05D70 = (39,24,1202,672) in RPCS3 vs (0,0,1280,720) in the recomp (display safe-area; not 3D-critical).
+* Apparent differences at 0x01A05DE0 (unit-cube corner table + flag built lazily by func_006AE9F0) and 0x019ED717 (lighting-present flag set by func_003B85D4 -> func_0069FD44) were TIMING artefacts of the dump:
+  a TM_PEEK timeline in a normal run shows both get set (flag=1, ±1.0 corners) and func_0069FDC0/006A1360/00647718 are entered every frame (TM_SCENEPROBE). The per-frame scene stages therefore run.
+* Conclusion: static state at the menu matches the original; the divergence is in what those stages DO with it (they submit no depth-tested draws). Next options: per-stage draw/vertex counters in RPCS3
+  (needs an RSX frame capture, GUI-only) or tracing inside func_0069FDC0 (loop at loc_006A0FD8 that calls func_006AE9F0) to see how many items it iterates in the recomp.
