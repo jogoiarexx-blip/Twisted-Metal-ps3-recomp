@@ -33,3 +33,36 @@ Boot/menu 7, SPU sync understanding 5, Havok jobs 1, Sweet Tooth/vehicle 3D 0, a
 
 ## Next blockers
 Find the job producer; Sweet Tooth 3D (may be 1.06-only); video stops ~74 frames; state-aware pad navigation.
+
+## Update 2026-11-28 (perf recovery, navigation, 3D evidence)
+
+### CP-PERF-01 / CP-PERF-02 -- CONFIRMADO
+* Cause: not a code regression. The runtime's `ps3_log_verbose()` defaults to VERBOSE whenever stderr is redirected
+  (per-job `[spurs-job]` lines, per-wait lines, all through one FILE lock). Same exe, same menu scene, A/B measured:
+  redirected stderr (verbose) 1-2.6 fps  vs  `PS3_VERBOSE=0` 35-41 fps. Old exe (Nov 26) and current build are equal (A 37-41 vs B 35-40 fps).
+  ZwWriteFile showed up as 20-27% of the JobQueue worker samples with an external thread sampler.
+* Fix (commit 6738f2b): `boot_main.cpp` defaults `PS3_VERBOSE=0` unless set; diagnostics opt in with PS3_VERBOSE=1.
+  Verified: default-launched, redirected exe 37-40 fps at the menu (before: 2.5).
+* Profiles: `tools/perf/run_profile.ps1 -Profile Release|Diagnostic` (Release strips SPU_ATOM_*, PPU_WWATCH, EVT_*, TM_* tracing env).
+  FPS here is the menu scene (2D UI + video-less), not gameplay; no gameplay FPS claim.
+* Tools: `tools/perf/sample_threads.ps1` (+`resolve_map.py` with the build's .map), `TM_JQ_STATS=<s>` (JobQueue per-binary wall vs cycles),
+  `PS3_SAMPLE` wired into boot_main. Findings left for CP-PERF follow-up: main thread polls JQ try-sync at 150 us
+  (sys_timer_usleep busy-wait) and 80% of its frame is that wait; JQ jobs cost ~17.5 Mcycles CPU but ~77 ms wall (workers block);
+  `sys_lwcond_wait` is a 1 ms Sleep poll; `calloc(256 KB)` per SPURS job.
+* Local runtime diagnostics (EVT_WAIT_R31, SPU_ATOM_AUTO, PPU_STWCX_COH_ALWAYS, EVT_SEM_FORCE) are all env-gated; none was set in these runs.
+
+### CP-TEST-01 -- CONFIRMADO (5/5 clean runs; 2 launch-race "EXITED in 0s" were a harness kill race, fixed with WaitForExit)
+`tools/nav/nav_driver.ps1`: observes the real UiState vtable + mode-select cursor (UiState+0x220 high byte) + Game::update tick via the
+observation-only `TM_NAV_STATE` record, answers through original cellPad (`PAD_FILE`), waits for state stability, confirms each response,
+retries, reports BLOCKED. No changeState/forced world/timers-only. Reaches `Game::update tick 1` in ~65-80 s. Finding: cursor 1=STORY (cinema 0xCED4B0),
+2=CHALLENGE (-> GameSetup 0xCED630), 3=TRAINING submenu (0xCF00A0). Earlier flaky runs were a held DOWN autorepeating (12-poll hold at low fps).
+
+### CP-3D-01 -- PARCIAL (strong evidence, cause not yet isolated)
+RSX draw CSVs (RSX_DRAW_CSV + GATE) of the main menu (frame 1187: 64 executed draws) and the vehicle-select screen (frame 1263: 169 draws):
+**all draws go to the single UI surface 0xAB0000, zero depth-tested draws, no zeta, no second render target.** The PPU never submits a 3D scene pass
+(situations A/B/C; D/E/F -- shaders, RT composition, SPU jobs -- are not the first failure). Vehicle models are never requested: `cars/<name>.psarc`
+opens only at `WorldLoader::loadGame`, while the select screen opens only `cars/*/*.rtt` textures. The ui archive has ui_sweet/grim/dollface.ltn (1.00 data has the
+menu-character lighting files). RPCS3 reference ran 1.06; no 1.00-vs-1.06 conclusion yet.
+Next: trace the VehicleSelect `onEnter` (func_0048C8BC) / viewer creation for the car-model request and why it is skipped.
+
+### Havok (CP-SPU-*) -- NÃO ATINGIDO. After game entry the screen is black and fps falls 36 -> 2.3 (main blocked on the Havok semaphore, as before).

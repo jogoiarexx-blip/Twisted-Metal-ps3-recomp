@@ -4,7 +4,7 @@
 # every step waits for the game to be READY (state stable for -Dwell s) and CONFIRMS the response (state change or
 # in-game tick) before moving on; unanswered presses are retried, then the run is reported BLOCKED.
 param([string]$Exe="D:\Twisted metal\twistedmetal.exe",[string]$Cwd="",[int]$MaxSecs=420,[double]$Dwell=4.5,
-      [string]$Report="",[string]$Shot="",[int]$ModeCursor=2,[string]$Until="game",[int]$KeepAlive=20)
+      [string]$Report="",[string]$Shot="",[string]$StopAt="",[string]$Gate="",[int]$ModeCursor=2,[string]$Until="game",[int]$KeepAlive=20)
 if(-not $Cwd){ $Cwd=Join-Path $env:TEMP "tm_nav_run" }
 New-Item -ItemType Directory -Force $Cwd | Out-Null
 $st="$Cwd\nav_state.txt"; $pf="$Cwd\pad.txt"; Remove-Item $st,$pf -ErrorAction SilentlyContinue; Set-Content $pf "" 
@@ -39,6 +39,9 @@ while($sw.Elapsed.TotalSeconds -lt $MaxSecs){
      $nm=$names[$s.vt]; if(-not $nm){ $nm=$s.vt }
      $log+="[{0,6:N1}s] state -> {1} ({2})" -f $now,$nm,$s.vt; $cur=$nm; $idx=0; $tries=0; $stableSince=$now; $cursor=-2 }
   if($s.cursor -ne $cursor -and $s.cursor -ge 0){ $cursor=$s.cursor; $curAt=$now; $log+="[{0,6:N1}s]   cursor -> {1}" -f $now,$cursor }
+  if($StopAt -and $cur -eq $StopAt -and ($now-$stableSince) -gt 3.5){
+     if($Gate){ Set-Content $Gate "1"; Start-Sleep 4; Remove-Item $Gate -ErrorAction SilentlyContinue }
+     if($Shot){ Take-Shot $p $Shot }; $result="STOPPED_AT $StopAt"; break }
   if(($now-$stableSince) -lt $Dwell){ continue }           # not ready yet (state must be stable)
   if(($now-$lastPress) -lt 1.5){ continue }
   if($cur -eq "ModeSelect"){                               # closed loop on the real cursor (UiState+0x220): ModeCursor (2 = CHALLENGE)
@@ -51,7 +54,6 @@ while($sw.Elapsed.TotalSeconds -lt $MaxSecs){
   elseif(($now-$lastPress) -gt 7){ if($tries -ge 6){ $result="BLOCKED in $cur"; break }; $tries++; $idx=[Math]::Max(0,$steps.Count-1); $log+="[{0,6:N1}s]   no response, retry #{1} in {2}" -f $now,$tries,$cur }
 }
 $fps=(Select-String -Path "$Cwd\err.log" -Pattern "^\[fps\]" -ErrorAction SilentlyContinue | Select-Object -Last 3 | %{$_.Line}) -join "; "
-if($Shot -and -not $p.HasExited){ Take-Shot $p $Shot }
-if(-not $p.HasExited){ if($KeepAlive -gt 0 -and $result -eq "REACHED_GAME"){ Start-Sleep $KeepAlive }; $p.Kill(); $p.WaitForExit(8000) | Out-Null; Start-Sleep 2 }
+if(-not $p.HasExited){ if($KeepAlive -gt 0 -and $result -eq "REACHED_GAME"){ Start-Sleep $KeepAlive }; if($Shot -and -not $p.HasExited){ Take-Shot $p $Shot }; $p.Kill(); $p.WaitForExit(8000) | Out-Null; Start-Sleep 2 }
 $out=@("NAV RESULT: $result in {0:N0}s, presses=$presses" -f $sw.Elapsed.TotalSeconds) + $log + @("last fps: $fps")
 if($Report){ $out | Set-Content $Report }; $out
