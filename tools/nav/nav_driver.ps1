@@ -4,12 +4,12 @@
 # every step waits for the game to be READY (state stable for -Dwell s) and CONFIRMS the response (state change or
 # in-game tick) before moving on; unanswered presses are retried, then the run is reported BLOCKED.
 param([string]$Exe="D:\Twisted metal\twistedmetal.exe",[string]$Cwd="",[int]$MaxSecs=420,[double]$Dwell=4.5,
-      [string]$Report="",[string]$Shot="",[string]$StopAt="",[string]$Gate="",[int]$ModeCursor=2,[string]$Until="game",[int]$KeepAlive=20)
+      [string]$Report="",[string]$Shot="",[string]$StopAt="",[string]$Gate="",[int]$ModeCursor=2,[string]$Until="game",[int]$KeepAlive=20,[double]$StopDwell=3.5)
 if(-not $Cwd){ $Cwd=Join-Path $env:TEMP "tm_nav_run" }
 New-Item -ItemType Directory -Force $Cwd | Out-Null
 $st="$Cwd\nav_state.txt"; $pf="$Cwd\pad.txt"; Remove-Item $st,$pf -ErrorAction SilentlyContinue; Set-Content $pf "" 
 foreach($k in "TM_FORCEWORLD","TM_LOADDONE","TM_FE_AUTO_LOBBY","TM_AUTO_CAMPAIGN","PAD_SCRIPT","PAD_AUTOPRESS"){ Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
-$env:TM_NAV_STATE=$st; $env:PAD_FILE=$pf; $env:PAD_ALWAYS_CHANGE="1"; $env:PAD_FORCE_FOCUS="1"; $env:PS3_VERBOSE="0"
+$env:TM_NAV_STATE=$st; $env:PAD_FILE=$pf; $env:PAD_ALWAYS_CHANGE="1"; $env:PAD_FORCE_FOCUS="1"; $env:PS3_VERBOSE=$(if($env:NAV_PS3_VERBOSE){$env:NAV_PS3_VERBOSE}else{"0"})
 $env:RSX_LIVE_DRAW="1"; $env:GCM_SUBCH1_3D="1"; $env:TM_SKIP_BANKUNLOAD="1"; $env:TM_BRB_SILENT="1"; $env:TM_BRB_PARK="1"; $env:TM_BRB_ACK="1"
 $env:TM_JQ_WORKERS="4"; $env:TM_VIDEO_MODES="2,1"; $env:TM_RSX_W="1280"; $env:TM_RSX_H="720"
 $BTN=@{CROSS="0x4000";DOWN="0x0040";UP="0x0010";START="0x0008"}
@@ -39,7 +39,7 @@ while($sw.Elapsed.TotalSeconds -lt $MaxSecs){
      $nm=$names[$s.vt]; if(-not $nm){ $nm=$s.vt }
      $log+="[{0,6:N1}s] state -> {1} ({2})" -f $now,$nm,$s.vt; $cur=$nm; $idx=0; $tries=0; $stableSince=$now; $cursor=-2 }
   if($s.cursor -ne $cursor -and $s.cursor -ge 0){ $cursor=$s.cursor; $curAt=$now; $log+="[{0,6:N1}s]   cursor -> {1}" -f $now,$cursor }
-  if($StopAt -and $cur -eq $StopAt -and ($now-$stableSince) -gt 3.5){
+  if($StopAt -and $cur -eq $StopAt -and ($now-$stableSince) -gt $StopDwell){
      if($Gate){ Set-Content $Gate "1"; Start-Sleep 4; Remove-Item $Gate -ErrorAction SilentlyContinue }
      if($Shot){ Take-Shot $p $Shot }; $result="STOPPED_AT $StopAt"; break }
   if(($now-$stableSince) -lt $Dwell){ continue }           # not ready yet (state must be stable)

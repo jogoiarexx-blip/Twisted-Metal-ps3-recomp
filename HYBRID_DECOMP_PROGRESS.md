@@ -105,3 +105,25 @@ Caveat: reference is the 1.06 patch build; 1.00 does not boot in RPCS3.
 * So the 3D menu/showcase is not drawn because no 3D entity is registered in that table (or it is drawn by one of the other never-run roots). The question to answer next is who
   populates `[0x01A00000 + 4*i]` / `[0x01A05C94]` (func_006AD9EC/6ADA38/6ADB40 family) in the original, i.e. what RPCS3 has there at the menu.
 * A diagnostic world-forcing run (TM_FORCEWORLD) was NOT used: the project rules forbid forced transitions as evidence.
+
+### RPCS3 guest-memory comparison and camera root cause (2026-11-28) — CP-3D-02 PARCIAL
+Method: `tools/rpcs3/rpcs3_peek.ps1` reads the guest memory of the running reference RPCS3 (ReadProcessMemory, read-only; guest base found via the ELF
+header at guest 0x10000; UI state found by scanning for UiState vtables because RPCS3.log is exclusively locked while running). `tools/rpcs3/rpcs3_nav.ps1` now
+drives RPCS3 to the main menu through that state. Evidence (RPCS3 at the main menu, Sweet Tooth on screen):
+* Correction of the previous section: the pointer table is at **0x01A05CF0** (`func_006ADB00(i)` = `[0x01A05CF0+4*i]`), not 0x01A00000; count word at 0x01A05C94 is 1.
+  Entry 0 = 0x0178A0D0 in BOTH RPCS3 and the recomp: it is a **camera/viewport object** (matrices at +0x80..), and `+0x8C == 0` in RPCS3 too. So the `+0x8C == 4`
+  test in `func_0010FD68` is not what draws the menu character in the original; "empty entity table" was the wrong reading.
+* RPCS3 camera: projection lane `[0x0178A0D0] = 0x40093F99` (2.156); params at +0x320.. = aspect 0.5625 (0x3F100000), hfov 50 (0x42480000), vfov 29.4 (0x41EB28E0),
+  tan(hfov/2)*aspect 0.262 (0x3E864BEF), near 1.0, far 25000. `func_0066D7F8` computes `1/tan(vfov*pi/360)*aspect` = 2.156.
+* Recomp (before the fix): same object `[0x0178A0D0..0xDC] = 7FC00000` (NaN) and +0x320 / +0x328 / +0x32C = **0**. Chain traced with PPU_GUARD_EA / PPU_WWATCH / TM_PEEK:
+  `func_006ADAA4` (camera registration: stores the camera in the table and calls `func_0066DC20(cam, aspect=[0x01A05D04])`) read aspect = 0.
+* Cause: `0x01A05D04` is the video ASPECT float (set to 0.5625 by `func_006AD740`/`006AD548`; RPCS3 keeps it 0.5625), but `tm_movie_flag_clear()` (hooks on func_004AA780,
+  004AAA98, func_006AD8E8 ["MoviePlayer::a"], func_006ADA38 ["MoviePlayer::b"], tm_fe_tick) zeroed it on every call, believing it was a "movie active" word. 006AD8E8/006ADA38 are really
+  viewport/aspect accessors. Every camera therefore got aspect 0 -> `tan`-based projection NaN.
+* Fix (commit with this section): the zeroing is now OFF by default (`TM_MOVIE_ZERO=1` restores the legacy behaviour). Result: `[0x0178A0D0] = 0x40093F99` bit-identical to RPCS3;
+  full natural navigation (tools/nav) still reaches Game::update; in-game screen unchanged vs before (HUD, black world).
+* Visual effect: the menu composition changes (the screen-space post pass now produces output; its known vertical streaks become visible, the border brightens) but **Sweet Tooth is
+  still not drawn** and there are still 0 depth-tested draws per frame (RSX_DRAW_CSV, 30-frame window: 0 of ~96 draws/frame, all to UI surface 0xAB0000). The camera was necessary,
+  not sufficient. Status: the NaN camera is fixed (CONFIRMADO); menu 3D character (CP-3D-02/03) still PENDENTE; the character's draw path is still unidentified (the original's menu loads
+  no mesh files, so it comes from data already resident from boot / ui.psarc).
+* Next: find in RPCS3 which render root actually submits the Sweet Tooth draws (RSX capture or draw-call counter per root) and why the recomp does not enter it.

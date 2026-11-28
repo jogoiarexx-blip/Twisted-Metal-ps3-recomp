@@ -550,26 +550,31 @@ static int tm_env_bool(const char* name, int def)
 }
 
 /* ---- UiAttract diagnostics (TM_ATTRACT_DIAG) and hack switches ----------
- * 0x01A05D04 is the "movie player active" word. Several hooks zero it on every
- * call so the FE never suspends. TM_NO_MOVIE_ZERO=1 stops those writes (Test B)
- * and the pre-write value is logged whenever it was non-zero, so the log shows
- * whether the game ever set it. Default behaviour is unchanged. */
+ * 0x01A05D04 is NOT a movie flag: it is the video ASPECT float (0.5625), set by
+ * func_006AD740/006AD548 and read by func_006ADAA4 (viewport/camera registration)
+ * which stores it into the camera object (+0x320). The original keeps it at
+ * 0.5625 for the whole menu (verified by reading guest memory of the reference
+ * RPCS3). Zeroing it made every registered camera get aspect 0, so its
+ * projection (func_0066D7F8: 1/tan(vfov/2)*aspect) became NaN. The zeroing
+ * hooks below are therefore OFF by default; TM_MOVIE_ZERO=1 restores the old
+ * behaviour (legacy, diagnostic only). TM_NO_MOVIE_ZERO is ignored. */
 static int tm_addr_ok(uint32_t a)
 {
     return a >= 0x00010000u && a < 0x30000000u;
 }
 static void tm_movie_flag_clear(const char* site)
 {
-    static int off = -1, logged = 0;
-    if (off < 0) off = tm_env_bool("TM_NO_MOVIE_ZERO", 0);
+    static int zero = -1, logged = 0;
+    if (zero < 0) zero = tm_env_bool("TM_MOVIE_ZERO", 0);
+    if (!zero) return;
     const uint32_t prev = vm_read32(0x01A05D04u);
     if (prev != 0 && logged < 40) {
         logged++;
-        fprintf(stderr, "[movieflag] %s saw 0x01A05D04=0x%08X (%s)\n",
-                site, prev, off ? "left as is" : "zeroing");
+        fprintf(stderr, "[movieflag] %s saw 0x01A05D04=0x%08X (zeroing, legacy TM_MOVIE_ZERO)\n",
+                site, prev);
         fflush(stderr);
     }
-    if (!off) vm_write32(0x01A05D04u, 0);
+    vm_write32(0x01A05D04u, 0);
 }
 
 /* Replaces the lifted body, which tools/post_lift.py renames to _lifted. The

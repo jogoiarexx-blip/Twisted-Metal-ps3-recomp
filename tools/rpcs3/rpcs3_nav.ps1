@@ -24,19 +24,26 @@ function Key($k){ $p=Get-Process rpcs3 -ErrorAction SilentlyContinue | Select-Ob
   [K]::keybd_event($VK[$k],0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 120; [K]::keybd_event($VK[$k],0,2,[UIntPtr]::Zero); return $true }
 function Shot($name){ $p=Get-Process rpcs3 | Select-Object -First 1; $p.Refresh(); $h=$p.MainWindowHandle; $r=New-Object K+RECT; [K]::GetClientRect($h,[ref]$r)|Out-Null
   if($r.r -lt 10){return}; $b=New-Object System.Drawing.Bitmap $r.r,$r.b; $g=[System.Drawing.Graphics]::FromImage($b); $dc=$g.GetHdc(); [K]::PrintWindow($h,$dc,3)|Out-Null; $g.ReleaseHdc($dc); $b.Save("$Out\$name.png"); $b.Dispose() }
+function Peek($n){ $p=Get-Process rpcs3 -ErrorAction SilentlyContinue | Select-Object -First 1; if($p){ & (Join-Path $PSScriptRoot 'rpcs3_peek.ps1') -Out "$Out\peek_$n.txt" -ProcId $p.Id } }
 $log="$Rpcs3Dir\log\RPCS3.log"; if(Test-Path $log){ Remove-Item $log -ErrorAction SilentlyContinue }
 $p=Start-Process "$Rpcs3Dir\rpcs3.exe" -ArgumentList "--no-gui","`"$Game`"" -WorkingDirectory $Rpcs3Dir -PassThru
-$sw=[Diagnostics.Stopwatch]::StartNew(); $stage="boot"; $t=0; $notes=@()
-function Seen($pat){ if(Test-Path $log){ return (Select-String -Path $log -Pattern $pat -Quiet) } return $false }
+$sw=[Diagnostics.Stopwatch]::StartNew(); $stage="boot"; $t=0; $notes=@(); $peekScript=Join-Path $PSScriptRoot 'rpcs3_peek.ps1'
+# UI state is read from guest memory (vtable scan); the RPCS3 log is locked exclusively while running.
+function UiNow(){ $pp=Get-Process rpcs3 -ErrorAction SilentlyContinue | Select-Object -First 1; if(-not $pp){return ""}; $f="$Out\_st.txt"; & $peekScript -Out $f -ProcId $pp.Id -Quick; if(Test-Path $f){ return (Get-Content $f -Raw) } return "" }
+$lastZ=0
 while($sw.Elapsed.TotalSeconds -lt $MaxSecs){
   Start-Sleep 2; $now=$sw.Elapsed.TotalSeconds
-  if($stage -eq "boot"){ if(Seen "ui\.ltn"){ $stage="menu_wait"; $t=$now; $notes+="[{0:N0}s] ui.ltn opened -> menu soon" -f $now } elseif(($now%7) -lt 2.1 -and $now -gt 40){ Key Z | Out-Null } }
-  elseif($stage -eq "menu_wait" -and ($now-$t) -gt 10){ Shot "menu"; if(Key Z){ $notes+="[{0:N0}s] Z (one player)" -f $now; $stage="mode"; $t=$now } }
-  elseif($stage -eq "mode" -and ($now-$t) -gt 5){ Shot "mode_select"; Key Down | Out-Null; Start-Sleep 2; if(Key Z){ $notes+="[{0:N0}s] Down,Z (challenge)" -f $now; $stage="setup"; $t=$now } }
+  $ui=UiNow; if($ui -ne $lastUi){ $notes+=("[{0:N0}s] ui: {1}" -f $now,$ui.Trim()); $lastUi=$ui }
+  if($stage -eq "boot"){
+    if($ui -match "MainMenu" -and $ui -match "IntroMovie"){ $stage="menu_wait"; $t=$now }
+    elseif($now -gt 40 -and ($now-$lastZ) -gt 7){ if(Key Z){ $lastZ=$now } } }
+  elseif($stage -eq "menu_wait" -and ($now-$t) -gt 8){ Shot "menu"; Peek "menu"; Start-Sleep 1; Peek "menu_b"; if(Key Z){ $notes+="[{0:N0}s] Z (one player)" -f $now; $stage="mode"; $t=$now } }
+  elseif($stage -eq "mode" -and $ui -match "ModeSelect" -and ($now-$t) -gt 4){ Shot "mode_select"; Peek "mode"; Key Down | Out-Null; Start-Sleep 2; if(Key Z){ $notes+="[{0:N0}s] Down,Z (challenge)" -f $now; $stage="setup"; $t=$now } }
   elseif($stage -eq "setup" -and ($now-$t) -gt 6){ Shot "game_setup"; if(Key Z){ $notes+="[{0:N0}s] Z (setup->vehicle select)" -f $now; $stage="veh"; $t=$now } }
-  elseif($stage -eq "veh" -and ($now-$t) -gt 12){ Shot "vehicle_select"; $notes+="[{0:N0}s] vehicle select shot" -f $now; $stage="after"; $t=$now }
-  elseif($stage -eq "after" -and ($now-$t) -gt 15){ Shot "vehicle_select_2"; break }
+  elseif($stage -eq "veh" -and $ui -match "VehicleSelect" -and ($now-$t) -gt 10){ Shot "vehicle_select"; Peek "veh"; $notes+="[{0:N0}s] vehicle select peek" -f $now; $stage="after"; $t=$now }
+  elseif($stage -eq "after" -and ($now-$t) -gt 10){ Shot "vehicle_select_2"; Peek "veh_b"; break }
 }
-Copy-Item $log "$Out\RPCS3.log" -ErrorAction SilentlyContinue
 if(-not $p.HasExited){ Stop-Process -Id $p.Id -Force }
+Start-Sleep 2
+try{ $fs=[IO.File]::Open($log,"Open","Read","ReadWrite"); $o=[IO.File]::Create("$Out\RPCS3.log"); $fs.CopyTo($o); $o.Close(); $fs.Close() }catch{ $notes+="log copy failed: $_" }
 $notes | Set-Content "$Out\notes.txt"; $notes
