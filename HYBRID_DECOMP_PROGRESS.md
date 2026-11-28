@@ -66,3 +66,9 @@ menu-character lighting files). RPCS3 reference ran 1.06; no 1.00-vs-1.06 conclu
 Next: trace the VehicleSelect `onEnter` (func_0048C8BC) / viewer creation for the car-model request and why it is skipped.
 
 ### Havok (CP-SPU-*) -- NÃO ATINGIDO. After game entry the screen is black and fps falls 36 -> 2.3 (main blocked on the Havok semaphore, as before).
+
+### VehicleSelect trace (TM_VEHTRACE, 2026-11-28) -- negative result
+`func_0048C8BC` (onEnter) runs once and `func_0048D728` (update) runs every frame. The car-manager calls it makes (`func_003CD088`, `func_003CCEE8`,
+`func_003CCA3C`, manager 0x17F5D690 = [0xF42288], index 0x0A) are a state/priority table writer (uses the RNG, array at 0x179D8D0), NOT a model-load request:
+no `cars/*.psarc` open follows. So the viewer's model request is not on this path; the model loader is elsewhere. Next: capture the guest stack when
+`cars/muscle.psarc` is opened at loadGame to find the real loader, then check whether VehicleSelect should call it.
