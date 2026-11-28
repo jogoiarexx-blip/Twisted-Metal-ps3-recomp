@@ -3170,7 +3170,18 @@ static unsigned __stdcall tm_jq_worker(void* arg)
         { std::unique_lock<std::mutex> lk(s_jq_mx);
           s_jq_cv.wait(lk, [] { return !s_jq_q.empty(); });
           it = s_jq_q.front(); s_jq_q.pop_front(); }
+        static int s_js = -1; if (s_js < 0) { const char* e = getenv("TM_JQ_STATS"); s_js = e ? atoi(e) : 0; }
+        LARGE_INTEGER t0; ULONGLONG c0 = 0; if (s_js) { QueryPerformanceCounter(&t0); QueryThreadCycleTime(GetCurrentThread(), &c0); }
         int ran = spu_workload_dispatch_job(vm_base + it.bin, it.bin_size, it.job, it.size);
+        if (s_js) { LARGE_INTEGER t1, fq; ULONGLONG c1 = 0; QueryThreadCycleTime(GetCurrentThread(), &c1); QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&fq);
+            static std::mutex sm; static std::map<uint32_t, std::pair<uint64_t,double>> st; static std::map<uint32_t,double> cyc; static double last = 0; static LARGE_INTEGER base = t0;
+            double ms = (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)fq.QuadPart;
+            double now = (double)(t1.QuadPart - base.QuadPart) / (double)fq.QuadPart;
+            std::lock_guard<std::mutex> lg(sm); auto& e = st[it.bin]; e.first++; e.second += ms; cyc[it.bin] += (double)(c1 - c0);
+            if (now - last >= (double)s_js) { last = now; fprintf(stderr, "[jq-stats] t=%.0fs", now);
+                for (auto& kv : st) fprintf(stderr, " | bin=0x%08X n=%llu avg=%.1fms tot=%.0fms Mcyc/job=%.1f", kv.first, (unsigned long long)kv.second.first, kv.second.second / (double)kv.second.first, kv.second.second, cyc[kv.first] / 1e6 / (double)kv.second.first);
+                fprintf(stderr, "\n"); } }
+
         if (it.bin == 0x00E3BD80u) { static int k = 0; if (k++ < 6) {  /* TEMP: the cull job */
             fprintf(stderr, "[jq-cull] job=0x%08X ran=%d counter=0x%08X\n", it.job, ran, vm_read32(0x019307D0u)); } }
         { std::lock_guard<std::mutex> lk(s_jq_mx);
