@@ -902,6 +902,19 @@ static void tm_thread_hit(const char* name)
         fflush(stderr);
     }
 }
+/* TM_NAV_STATE=<file>: test-tool hook (tools/nav). Publishes the active UiState vtable / in-game tick so an
+ * external driver can answer through the original cellPad path (PAD_FILE). Observation only: it never calls
+ * changeState and never alters game state. Off (one cached getenv) unless the env var is set. */
+static void tm_nav_publish(const char* kind, uint32_t a, uint32_t b)
+{
+    static const char* path = (const char*)1;
+    if (path == (const char*)1) path = getenv("TM_NAV_STATE");
+    if (!path || !*path) return;
+    static std::mutex mx; std::lock_guard<std::mutex> lg(mx);
+    static unsigned seq = 0;
+    FILE* f = fopen(path, "wb");
+    if (f) { fprintf(f, "%s 0x%08X %u %u %llu\n", kind, a, b, ++seq, (unsigned long long)GetTickCount64()); fclose(f); }
+}
 static uint32_t g_ui_machine = 0;
 static uint32_t s_current_ui_vtable = 0;
 static uint32_t g_ui_cur_state = 0;
@@ -913,6 +926,7 @@ void func_005BA908(ppu_context* ctx)
     const uint32_t vt = st ? vm_read32(st) : 0;
     s_current_ui_vtable = vt;
     g_ui_cur_state = st;
+    tm_nav_publish("ui", vt, 0);
     const char* st_name = "Unknown";
     switch (vt) {
         case 0x00CEF490u: st_name = "UiLegal_HealthWarning"; break;
@@ -3072,6 +3086,7 @@ void func_000DB394(ppu_context* ctx) { g_tm_players_upd++; tm_thread_hit("player
 void func_0010C898_lifted(ppu_context* ctx);
 void func_0010C898(ppu_context* ctx) {
     g_tm_frame_upd++; tm_thread_hit("Game::update");
+    if ((g_tm_frame_upd % 30) == 1) tm_nav_publish("game", 0, (uint32_t)g_tm_frame_upd);
     tm_fe_tick(ctx);
     {
         static int fw = -1; if (fw < 0) fw = getenv("TM_FORCEWORLD") ? 1 : 0;
