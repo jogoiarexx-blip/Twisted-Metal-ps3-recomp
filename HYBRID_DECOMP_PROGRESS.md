@@ -72,3 +72,10 @@ Next: trace the VehicleSelect `onEnter` (func_0048C8BC) / viewer creation for th
 `func_003CCA3C`, manager 0x17F5D690 = [0xF42288], index 0x0A) are a state/priority table writer (uses the RNG, array at 0x179D8D0), NOT a model-load request:
 no `cars/*.psarc` open follows. So the viewer's model request is not on this path; the model loader is elsewhere. Next: capture the guest stack when
 `cars/muscle.psarc` is opened at loadGame to find the real loader, then check whether VehicleSelect should call it.
+
+### Loader identification (FS_CALLER=1 FS_STACK=muscle.psarc, 2026-11-28)
+`cars/muscle.psarc` is opened "by func_00692918+0x836E" on the MAIN guest thread, chain func_0010F388 < func_0064BA08 < func_0064C23C (frame loop).
+So the archive loads are a request pump inside the frame callee `func_00692918` (the same function the TM_THREADMAP counters track), which drains a queue
+filled elsewhere (WorldLoader::loadGame fills it with the in-game car list). The car-archive path strings are `cars/`, `rcars/`, `cars/skpacks/` at ELF offset 0xC6E2A0.
+Open question: whether VehicleSelect ever enqueues a request for the displayed car (the queue is empty or never enqueued during the select screen). Next: dump the
+request queue of func_00692918 during VehicleSelect vs during loadGame to see what an entry looks like and who writes it.
