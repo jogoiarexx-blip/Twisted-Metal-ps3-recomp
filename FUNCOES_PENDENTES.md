@@ -1,22 +1,31 @@
 # Funcoes Pendentes / Incompletas - Twisted Metal 2012 Recomp
 
-Atualizado em 2026-11-28. Classificacao: PENDENTE / EM ANALISE / PARCIALMENTE TRADUZIDA / TRADUZIDA / VALIDADA.
+Atualizado em 2026-11-29. Classificacao: PENDENTE / EM ANALISE / PARCIALMENTE TRADUZIDA / TRADUZIDA / VALIDADA.
+
+## Seis funcoes nativas comparadas com o corpo levantado (2026-11-29)
+
+O texto em `func_*_lifted` foi extraido de `src/recomp` e comparado com o C nativo.
+
+- func_004740EC, func_004AA5D8, func_00980B20 — VALIDADA. O corpo levantado das tres e o mesmo despejo de argumentos na pilha (r3 = r1, `std` de r5..r10 em +0x40..+0x68). O C nativo em `hle_extra.cpp` repete isso e mantem o gancho `TM_GAMELOG`.
+- func_0064C410 — VALIDADA. `lis r3,0x191` / `li r4,1` / `stb r4,-0x377(r3)` grava 1 em `0x0190FC89` e deixa r3/r4. A versao anterior so gravava o byte e perdia os registradores. Agora `tm_guest_0064C410`.
+- func_00692918 — VALIDADA. `lis r4,0x19F` / `stw r3,-0x4130(r4)` grava r3 em `0x019EBED0` e deixa r4 = `0x019F0000`.
+- func_00692924 — VALIDADA. Soma `-16688` em r4 (XER CA ligado) e grava o byte de r3 em `0x019EBED3`.
+
+Teste: `tests/ppu/native_stores_test.cpp` (`native_stores_test ok`).
 
 ## Traduzidas nesta sessao (nativas, substituindo weak no-op)
 
-- func_0064C410 (loadBar::finish) - escreve 1 em 0x0190FC89
-- func_00692924 (avi) - escreve byte arg em 0x019EBED3
+- func_0064C410 (loadBar::finish) - VALIDADA, byte 1 em 0x0190FC89, r3/r4 preservados como no corpo levantado
+- func_00692924 (avi) - VALIDADA, byte em 0x019EBED3, r4 e XER CA como no corpo levantado
 - func_004B6580 (Movie::d) - vm_write8(gpr3+0xCC, gpr4)
 - func_00360F68 (AL::f68) - leitura condicional
 - func_005A9034 (cw) - bit test/mask
-- func_007556B4 (fiosBaseCtor) - magic constants FI.../ob j 
+- func_007556B4 (fiosBaseCtor) - magic constants FI.../ob j
 - func_0076756C (elemCtor) - init de estrutura FIOS
-- func_004740EC (stack-frame slot init) - C nativo em hle_extra.cpp (TRADUZIDA, compilacao OK)
-- func_004AA5D8 (introTail stack-frame slot init) - C nativo em hle_extra.cpp (TRADUZIDA, compilacao OK)
-- func_00980B20 (stack-frame slot init) - C nativo em hle_extra.cpp (TRADUZIDA, compilacao OK)
-- func_0064C410 (loadBar::finish) - C nativo: vm_write8(0x0190FC89,1) (TRADUZIDA, compilacao OK)
-- func_00692918 (avi) - C nativo: vm_write32(0x019EBED0, r3) (TRADUZIDA, compilacao OK)
-- func_00692924 (avi) - C nativo: vm_write8(0x019EBED3, r3) (TRADUZIDA, compilacao OK)
+- func_004740EC - VALIDADA, igual ao corpo levantado
+- func_004AA5D8 - VALIDADA, igual ao corpo levantado
+- func_00980B20 - VALIDADA, igual ao corpo levantado
+- func_00692918 (avi) - VALIDADA, palavra em 0x019EBED0, r4 como no corpo levantado
 
 ## 1. Weak Fallbacks (no-op) restantes - 119 funcoes
 

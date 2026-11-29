@@ -1968,7 +1968,10 @@ void func_0056EF3C_lifted(ppu_context* ctx);
 void func_0056EF3C(ppu_context* ctx) { tm_trace("avi::0056EF3C", func_0056EF3C_lifted, ctx); }
 void func_0056F7B0_lifted(ppu_context* ctx);
 void func_0056F7B0(ppu_context* ctx) { tm_trace("avi::0056F7B0", func_0056F7B0_lifted, ctx); }
-void func_00692924(ppu_context* ctx) { vm_write8(0x019EBED3u, (uint8_t)ctx->gpr[3]); }
+extern "C" void tm_guest_00692924(ppu_context* ctx);
+void func_00692924(ppu_context* ctx) { tm_guest_00692924(ctx); }
+extern "C" void tm_guest_00692918(ppu_context* ctx);
+void func_00692918(ppu_context* ctx) { tm_thread_hit("f_00692918"); tm_guest_00692918(ctx); }
 void func_00693600_lifted(ppu_context* ctx);
 void func_00693600(ppu_context* ctx) { tm_trace("avi::00693600", func_00693600_lifted, ctx); }
 void func_00693AD0_lifted(ppu_context* ctx);
@@ -2087,7 +2090,8 @@ void func_0064BA08(ppu_context* ctx)
  * whether either is ever reached separates "the load is unfinished" from "the
  * load finished and nobody said so". */
 void func_0010E57C_lifted(ppu_context* ctx);
-void func_0064C410(ppu_context* ctx) { /* native: load-complete byte */ vm_write8(0x0190FC89u, 1); }
+extern "C" void tm_guest_0064C410(ppu_context* ctx);
+void func_0064C410(ppu_context* ctx) { tm_guest_0064C410(ctx); }
 void func_0010E57C(ppu_context* ctx) { tm_trace("setLoadDone", func_0010E57C_lifted, ctx); }
 void func_0036204C(ppu_context* ctx)
 {
@@ -3530,5 +3534,4 @@ void func_00535120_lifted(ppu_context* ctx);
 void func_00535120(ppu_context* ctx) { tm_thread_hit("f_00535120"); func_00535120_lifted(ctx); }
 void func_004DE120_lifted(ppu_context* ctx);
 void func_004DE120(ppu_context* ctx) { tm_thread_hit("f_004DE120"); func_004DE120_lifted(ctx); }
-void func_00692918(ppu_context* ctx) { tm_thread_hit("f_00692918"); vm_write32(0x019EBED0u, (uint32_t)ctx->gpr[3]); }
 #endif /* TM_FRAME_COUNTERS */

@@ -30,6 +30,7 @@ void     ppu_hle_init(void);
 void     ppu_sysprx_register(void);
 void     ppu_fs_register(void);
 void     tm_hle_register_extra(void);   /* src/hle_extra.cpp */
+void     tm_register_spurs_attribute_abi(void); /* src/audio/spurs_attr_abi.cpp */
 void     tm_init_title_metadata(void);  /* src/hle_extra.cpp */
 void     tm_fbdump_tick(void);          /* src/hle_extra.cpp */
 void     tm_ef_kick_tick(void);         /* src/hle_extra.cpp */
@@ -764,6 +765,7 @@ int main(int argc, char** argv)
     ps3_load_prx_modules();  /* real system PRX (libsre) -> guest RAM + exports */
     fprintf(stderr,"[boot-dbg] after prx; before ppu_hle_init\n"); fflush(stderr);
     ppu_hle_init();          /* firmware import NID -> HLE handlers */
+    tm_register_spurs_attribute_abi(); /* SDK-private SPURS attribute ABI */
     tm_hle_register_extra(); /* first registration wins the ctx lookup */
     ppu_sysprx_register();   /* boot-critical CRT (sys_initialize_tls, ...) */
     ppu_fs_register();       /* cellFs VFS over the real game directory */
