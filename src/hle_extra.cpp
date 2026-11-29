@@ -550,26 +550,31 @@ static int tm_env_bool(const char* name, int def)
 }
 
 /* ---- UiAttract diagnostics (TM_ATTRACT_DIAG) and hack switches ----------
- * 0x01A05D04 is the "movie player active" word. Several hooks zero it on every
- * call so the FE never suspends. TM_NO_MOVIE_ZERO=1 stops those writes (Test B)
- * and the pre-write value is logged whenever it was non-zero, so the log shows
- * whether the game ever set it. Default behaviour is unchanged. */
+ * 0x01A05D04 is NOT a movie flag: it is the video ASPECT float (0.5625), set by
+ * func_006AD740/006AD548 and read by func_006ADAA4 (viewport/camera registration)
+ * which stores it into the camera object (+0x320). The original keeps it at
+ * 0.5625 for the whole menu (verified by reading guest memory of the reference
+ * RPCS3). Zeroing it made every registered camera get aspect 0, so its
+ * projection (func_0066D7F8: 1/tan(vfov/2)*aspect) became NaN. The zeroing
+ * hooks below are therefore OFF by default; TM_MOVIE_ZERO=1 restores the old
+ * behaviour (legacy, diagnostic only). TM_NO_MOVIE_ZERO is ignored. */
 static int tm_addr_ok(uint32_t a)
 {
     return a >= 0x00010000u && a < 0x30000000u;
 }
 static void tm_movie_flag_clear(const char* site)
 {
-    static int off = -1, logged = 0;
-    if (off < 0) off = tm_env_bool("TM_NO_MOVIE_ZERO", 0);
+    static int zero = -1, logged = 0;
+    if (zero < 0) zero = tm_env_bool("TM_MOVIE_ZERO", 0);
+    if (!zero) return;
     const uint32_t prev = vm_read32(0x01A05D04u);
     if (prev != 0 && logged < 40) {
         logged++;
-        fprintf(stderr, "[movieflag] %s saw 0x01A05D04=0x%08X (%s)\n",
-                site, prev, off ? "left as is" : "zeroing");
+        fprintf(stderr, "[movieflag] %s saw 0x01A05D04=0x%08X (zeroing, legacy TM_MOVIE_ZERO)\n",
+                site, prev);
         fflush(stderr);
     }
-    if (!off) vm_write32(0x01A05D04u, 0);
+    vm_write32(0x01A05D04u, 0);
 }
 
 /* Replaces the lifted body, which tools/post_lift.py renames to _lifted. The
@@ -586,27 +591,41 @@ void func_0034ACAC(ppu_context* ctx)
 /* The title's other logger, same log(level, fmt, ...) shape. Everything the
  * FIOS layer, the ArchiveLoader and the WorldLoader say goes here rather than
  * through 0x0034ACAC -- including the "Failed to load %s!" that ends the boot. */
-void func_00980B20_lifted(ppu_context* ctx);
 
 void func_00980B20(ppu_context* ctx)
 {
     static int on = -1;
     if (on < 0) on = tm_env_bool("TM_GAMELOG", 0);
     if (on) tm_game_log(ctx);
-    func_00980B20_lifted(ctx);
+    /* Native translation: stack-frame slot init (was lifted). */
+    ctx->gpr[3] = (int64_t)(int32_t)(0);
+    { uint64_t result = ctx->gpr[1] + ctx->gpr[3]; ctx->xer = (ctx->xer & ~(1u << 29)) | ((result < ctx->gpr[1]) ? (1u << 29) : 0); ctx->gpr[3] = result; }
+    vm_write64(ctx->gpr[3] + 0x40, ctx->gpr[5]);
+    vm_write64(ctx->gpr[3] + 0x48, ctx->gpr[6]);
+    vm_write64(ctx->gpr[3] + 0x50, ctx->gpr[7]);
+    vm_write64(ctx->gpr[3] + 0x58, ctx->gpr[8]);
+    vm_write64(ctx->gpr[3] + 0x60, ctx->gpr[9]);
+    vm_write64(ctx->gpr[3] + 0x68, ctx->gpr[10]);
 }
 
 /* And a third, log(channel, fmt, ...), used by the Ui state machine -- the
  * "!@#$%^&* UiLegal_N::onEnter() triggered at [%f]" line every legal screen
  * prints comes through here, timestamp and all. */
-void func_004740EC_lifted(ppu_context* ctx);
 
 void func_004740EC(ppu_context* ctx)
 {
     static int on = -1;
     if (on < 0) on = tm_env_bool("TM_GAMELOG", 0);
     if (on) tm_game_log(ctx);
-    func_004740EC_lifted(ctx);
+    /* Native translation: stack-frame slot init (was lifted). */
+    ctx->gpr[3] = (int64_t)(int32_t)(0);
+    { uint64_t result = ctx->gpr[1] + ctx->gpr[3]; ctx->xer = (ctx->xer & ~(1u << 29)) | ((result < ctx->gpr[1]) ? (1u << 29) : 0); ctx->gpr[3] = result; }
+    vm_write64(ctx->gpr[3] + 0x40, ctx->gpr[5]);
+    vm_write64(ctx->gpr[3] + 0x48, ctx->gpr[6]);
+    vm_write64(ctx->gpr[3] + 0x50, ctx->gpr[7]);
+    vm_write64(ctx->gpr[3] + 0x58, ctx->gpr[8]);
+    vm_write64(ctx->gpr[3] + 0x60, ctx->gpr[9]);
+    vm_write64(ctx->gpr[3] + 0x68, ctx->gpr[10]);
 }
 
 /* ---------------------------------------------------------------------------
@@ -902,6 +921,23 @@ static void tm_thread_hit(const char* name)
         fflush(stderr);
     }
 }
+extern "C" void ppu_log_host_chain(const char* tag);
+/* TM_NAV_STATE=<file>: test-tool hook (tools/nav). Publishes the active UiState vtable / in-game tick so an
+ * external driver can answer through the original cellPad path (PAD_FILE). Observation only: it never calls
+ * changeState and never alters game state. Off (one cached getenv) unless the env var is set. */
+static void tm_nav_publish(const char* kind, uint32_t a, uint32_t b)
+{
+    static const char* path = (const char*)1;
+    if (path == (const char*)1) path = getenv("TM_NAV_STATE");
+    if (!path || !*path) return;
+    static std::mutex mx; std::lock_guard<std::mutex> lg(mx);
+    static unsigned seq = 0; static uint32_t vt = 0, cursor = 0xFFFFFFFFu, tick = 0, uiseq = 0;
+    if (kind[0] == 'u') { vt = a; cursor = 0xFFFFFFFFu; uiseq++; }   /* new state: cursor unknown until published */
+    else if (kind[0] == 'c') cursor = b;
+    else tick = b;
+    FILE* f = fopen(path, "wb");   /* one record holds everything: "S <vtable> <cursor> <game tick> <ui enter count> <seq> <ms>" */
+    if (f) { fprintf(f, "S 0x%08X %d %u %u %u %llu\n", vt, (int)cursor, tick, uiseq, ++seq, (unsigned long long)GetTickCount64()); fclose(f); }
+}
 static uint32_t g_ui_machine = 0;
 static uint32_t s_current_ui_vtable = 0;
 static uint32_t g_ui_cur_state = 0;
@@ -913,6 +949,7 @@ void func_005BA908(ppu_context* ctx)
     const uint32_t vt = st ? vm_read32(st) : 0;
     s_current_ui_vtable = vt;
     g_ui_cur_state = st;
+    tm_nav_publish("ui", vt, 0);
     const char* st_name = "Unknown";
     switch (vt) {
         case 0x00CEF490u: st_name = "UiLegal_HealthWarning"; break;
@@ -1245,6 +1282,27 @@ void func_005BB358(ppu_context* ctx)
 {
     tm_set_main_ctx(ctx); tm_thread_hit("UiState::update");
     if (tm_force_state(ctx)) return;
+    { /* TM_NAV_STATE: publish the mode-select cursor (UiState+0x220 high byte, found with TM_NAV_DIFF) when it changes. */
+        static const char* np = (const char*)1; if (np == (const char*)1) np = getenv("TM_NAV_STATE");
+        if (np && *np && s_current_ui_vtable == 0x00CF0020u && g_ui_cur_state && tm_addr_ok(g_ui_cur_state)) {
+            static uint32_t last_cur = 0xFFFFFFFFu, last_st = 0;
+            const uint32_t cur = vm_read32(g_ui_cur_state + 0x220u) >> 24;
+            if (cur != last_cur || g_ui_cur_state != last_st) { last_cur = cur; last_st = g_ui_cur_state; tm_nav_publish("cur", s_current_ui_vtable, cur); }
+        }
+    }
+    { /* TM_NAV_DIFF=1: print word-level changes of the active UiState object between updates (finds cursor fields). */
+        static int on = -1; if (on < 0) on = tm_env_bool("TM_NAV_DIFF", 0);
+        if (on && g_ui_cur_state && tm_addr_ok(g_ui_cur_state)) {
+            static uint32_t prev_st = 0; static uint32_t snap[0x100];
+            const bool same = prev_st == g_ui_cur_state;
+            for (uint32_t i = 0; i < 0x100; i++) {
+                const uint32_t v = vm_read32(g_ui_cur_state + i * 4);
+                if (same && v != snap[i]) fprintf(stderr, "[navdiff] vt=0x%08X +0x%03X 0x%08X->0x%08X\n", s_current_ui_vtable, i * 4, snap[i], v);
+                snap[i] = v;
+            }
+            prev_st = g_ui_cur_state;
+        }
+    }
 
     const uint32_t fe_mgr = vm_read32(0x00F42288u);
     static bool fe_dumped = false;
@@ -1495,7 +1553,6 @@ void func_006ADA38(ppu_context* ctx) {
     tm_trace("MoviePlayer::b", func_006ADA38_lifted, ctx);
     tm_movie_flag_clear(__func__);
 }
-void func_004AA5D8_lifted(ppu_context* ctx);
 /* Called from IntroMovie::update once its timer expires, as (7, 0x00CBECA0).
  * If that pointer is a movie name this is the call that should start one. */
 void func_004AA5D8(ppu_context* ctx)
@@ -1506,7 +1563,15 @@ void func_004AA5D8(ppu_context* ctx)
                 (uint32_t)ctx->gpr[4], tm_gstr((uint32_t)ctx->gpr[4], b, sizeof b));
         fflush(stderr);
     }
-    func_004AA5D8_lifted(ctx);
+    /* Native translation: stack-frame slot init (was lifted). */
+    ctx->gpr[3] = (int64_t)(int32_t)(0);
+    { uint64_t result = ctx->gpr[1] + ctx->gpr[3]; ctx->xer = (ctx->xer & ~(1u << 29)) | ((result < ctx->gpr[1]) ? (1u << 29) : 0); ctx->gpr[3] = result; }
+    vm_write64(ctx->gpr[3] + 0x40, ctx->gpr[5]);
+    vm_write64(ctx->gpr[3] + 0x48, ctx->gpr[6]);
+    vm_write64(ctx->gpr[3] + 0x50, ctx->gpr[7]);
+    vm_write64(ctx->gpr[3] + 0x58, ctx->gpr[8]);
+    vm_write64(ctx->gpr[3] + 0x60, ctx->gpr[9]);
+    vm_write64(ctx->gpr[3] + 0x68, ctx->gpr[10]);
 }
 void func_0034F060_lifted(ppu_context* ctx);
 /* stringTable::get(table, id). IntroMovie::onEnter asks it for ids 0x400 and
@@ -1584,6 +1649,14 @@ void func_0020C7F8(ppu_context* ctx) {
         }
     }
     tm_fe_tick(ctx);
+    { /* TM_WORLDRC_NATIVE=1: keep the original return value instead of forcing 1 (and histogram it). */
+        static int nat = -1; if (nat < 0) nat = tm_env_bool("TM_WORLDRC_NATIVE", 0);
+        if (nat) {
+            static long h[4]; const int k = orig_rc == 0 ? 0 : orig_rc == 1 ? 1 : 2; h[k]++;
+            static long n = 0; if ((++n % 200) == 1) fprintf(stderr, "[worldrc] n=%ld rc0=%ld rc1=%ld other=%ld (last 0x%llX)\n", n, h[0], h[1], h[2], (unsigned long long)orig_rc);
+            return;
+        }
+    }
     ctx->gpr[3] = 1;
 }
 void func_003A82C8_lifted(ppu_context* ctx);
@@ -1895,8 +1968,10 @@ void func_0056EF3C_lifted(ppu_context* ctx);
 void func_0056EF3C(ppu_context* ctx) { tm_trace("avi::0056EF3C", func_0056EF3C_lifted, ctx); }
 void func_0056F7B0_lifted(ppu_context* ctx);
 void func_0056F7B0(ppu_context* ctx) { tm_trace("avi::0056F7B0", func_0056F7B0_lifted, ctx); }
-void func_00692924_lifted(ppu_context* ctx);
-void func_00692924(ppu_context* ctx) { tm_trace("avi::00692924", func_00692924_lifted, ctx); }
+extern "C" void tm_guest_00692924(ppu_context* ctx);
+void func_00692924(ppu_context* ctx) { tm_guest_00692924(ctx); }
+extern "C" void tm_guest_00692918(ppu_context* ctx);
+void func_00692918(ppu_context* ctx) { tm_thread_hit("f_00692918"); tm_guest_00692918(ctx); }
 void func_00693600_lifted(ppu_context* ctx);
 void func_00693600(ppu_context* ctx) { tm_trace("avi::00693600", func_00693600_lifted, ctx); }
 void func_00693AD0_lifted(ppu_context* ctx);
@@ -1992,6 +2067,7 @@ void func_00360C3C(ppu_context* ctx)
         if (strstr(nm, "suburbs.pgm")) g_sub_pgm_fh = fh;
         fprintf(stderr, "[stream-open] path='%s' arg0=0x%08X fh=0x%08X sched=0x%08X lr=0x%08X\n",
                 nm, a3, fh, vm_read32(a3 + 4), (uint32_t)ctx->lr);
+        if (tm_env_bool("TM_STREAMCHAIN", 0)) ppu_log_host_chain(nm);
         fflush(stderr);
     }
 }
@@ -2013,9 +2089,9 @@ void func_0064BA08(ppu_context* ctx)
  * and the loading-screen thread both spin until one of them runs, so knowing
  * whether either is ever reached separates "the load is unfinished" from "the
  * load finished and nobody said so". */
-void func_0064C410_lifted(ppu_context* ctx);
 void func_0010E57C_lifted(ppu_context* ctx);
-void func_0064C410(ppu_context* ctx) { tm_trace("loadBar::finish", func_0064C410_lifted, ctx); }
+extern "C" void tm_guest_0064C410(ppu_context* ctx);
+void func_0064C410(ppu_context* ctx) { tm_guest_0064C410(ctx); }
 void func_0010E57C(ppu_context* ctx) { tm_trace("setLoadDone", func_0010E57C_lifted, ctx); }
 void func_0036204C(ppu_context* ctx)
 {
@@ -2936,6 +3012,16 @@ extern "C" void tm_pool_tick(void)
           if (memcmp(cur, prev, sizeof cur)) { k++; memcpy(prev, cur, sizeof cur);
               fprintf(stderr, "[peek] 0x%08X: %08X %08X %08X %08X %08X %08X %08X %08X\n", g,
                       cur[0], cur[1], cur[2], cur[3], cur[4], cur[5], cur[6], cur[7]); } } }
+    /* TM_DUMPMEM=<hexaddr>:<hexlen>[,..] [TM_DUMPMEM_AT=<call#>]: write the guest ranges to dump_<addr>.bin once (diff against RPCS3). */
+    { static int calls = 0, done = 0; calls++;
+      const char* e = getenv("TM_DUMPMEM"); const char* at = getenv("TM_DUMPMEM_AT");
+      if (e && !done && calls >= (at ? atoi(at) : 800)) { done = 1;
+          const char* p = e;
+          while (*p) { char* q; uint32_t a = (uint32_t)strtoul(p, &q, 16); if (*q != ':') break;
+              uint32_t l = (uint32_t)strtoul(q + 1, &q, 16); char fn[64]; snprintf(fn, sizeof fn, "dump_%08X.bin", a);
+              if (FILE* f = fopen(fn, "wb")) { for (uint32_t i = 0; i < l; i++) { uint8_t b = vm_read8(a + i); fwrite(&b, 1, 1, f); } fclose(f); }
+              fprintf(stderr, "[dumpmem] %s %u bytes\n", fn, l); fflush(stderr);
+              if (*q != ',') break; p = q + 1; } } }
     const uint32_t v = vm_read32(0x019307D0u);
     if (v != last && n++ < 40) { char b[48]; snprintf(b, sizeof b, "change %08X->%08X", last, v); tm_pool_dump(b); }
     last = v;
@@ -3066,12 +3152,100 @@ static void tm_fe_tick(ppu_context* ctx)
     }
 }
 
+#if defined(TM_FRAME_COUNTERS)
+/* TM_VEHTRACE=1: log entry/exit of the VehicleSelect onEnter/update and the car-manager calls it makes (first 40 each). */
+static void tm_vt_trace(const char* n, ppu_context* ctx, int exit_)
+{
+    static int on = -1; if (on < 0) on = tm_env_bool("TM_VEHTRACE", 0);
+    if (!on) return;
+    static std::map<std::string, int> cnt; static std::mutex mx; std::lock_guard<std::mutex> lg(mx);
+    int& c = cnt[std::string(n) + (exit_ ? "x" : "e")];
+    if (c++ >= 40) return;
+    if (!exit_) fprintf(stderr, "[vt] >%s lr=0x%08X r3=0x%08X r4=0x%08X r5=0x%08X r6=0x%08X\n", n, (uint32_t)ctx->lr, (uint32_t)ctx->gpr[3], (uint32_t)ctx->gpr[4], (uint32_t)ctx->gpr[5], (uint32_t)ctx->gpr[6]);
+    else fprintf(stderr, "[vt] <%s ret r3=0x%08X\n", n, (uint32_t)ctx->gpr[3]);
+}
+#define TM_VT_WRAP(NAME) void NAME##_lifted(ppu_context*); void NAME(ppu_context* ctx) { tm_vt_trace(#NAME, ctx, 0); NAME##_lifted(ctx); tm_vt_trace(#NAME, ctx, 1); }
+TM_VT_WRAP(func_003CCA3C) TM_VT_WRAP(func_003CD088) TM_VT_WRAP(func_003CCEE8) TM_VT_WRAP(func_0048C8BC) TM_VT_WRAP(func_0048D728)
+#endif
+#if defined(TM_FRAME_COUNTERS) && __has_include("tm_scene_probe.inc")
+/* TM_SCENEPROBE=<sec>: per-function hit counts (and the window delta) for every lifted function that emits the RSX depth-test-enable method.
+ * Compare a menu run with a run that renders 3D to see which candidate render function the menu never reaches. */
+static volatile long g_sp_hits[256]; static const char* g_sp_names[256]; static int g_sp_n = 0;
+static void tm_sp_report()
+{
+    static int sec = -1; if (sec < 0) sec = (getenv("TM_SCENEPROBE") ? atoi(getenv("TM_SCENEPROBE")) : 0);
+    if (sec <= 0) return;
+    static std::once_flag once;
+    std::call_once(once, [] { std::thread([] { static long prev[256]; for (;;) { Sleep(sec * 1000);
+        std::string line = "[sceneprobe]"; for (int i = 0; i < g_sp_n; i++) { long h = g_sp_hits[i]; if (h != prev[i]) { char b[64]; snprintf(b, sizeof b, " %s=%ld(+%ld)", g_sp_names[i], h, h - prev[i]); line += b; prev[i] = h; } }
+        fprintf(stderr, "%s\n", line.c_str()); fflush(stderr); } }).detach(); });
+}
+static void tm_3d_diag_00645708(int after, uint32_t put0)
+{
+    static int on = -1; if (on < 0) on = tm_env_bool("TM_3D_DIAG", 0);
+    if (!on) return;
+    static long cnt = 0;
+    if (!after) { cnt++; return; }
+    if (cnt > 5 && (cnt % 30) != 1) return;
+    uint32_t gcm = vm_read32(0x01A222C0u);
+    uint32_t put1 = gcm ? vm_read32(gcm + 8u) : 0;
+    uint32_t arr = vm_read32(0x019307A4u), nvis = vm_read32(0x019307ACu);
+    uint32_t vis = vm_read32(0x019307C4u), cull = vm_read32(0x019307D0u);
+    int n_1824 = 0, n_181c = 0, n_1808 = 0, n_a74 = 0, n_jmp = 0;
+    uint32_t last_a74 = 0xFFFF, last_1824 = 0, last_181c = 0;
+    if (put1 > put0 && put1 - put0 < 65536 && put0 >= 0x20000000u && put1 < 0x30000000u) {
+        uint32_t ea = put0, end = put1;
+        while (ea < end) {
+            uint32_t w = vm_read32(ea);
+            uint32_t type = (w >> 29) & 7u;
+            if (type == 1 || type == 3 || (w & 3u) == 1 || (w & 3u) == 2) { n_jmp++; ea += 4; continue; }
+            if (type != 0 && type != 2) { ea += 4; continue; }
+            uint32_t m = w & 0xFFFCu; uint32_t c = (w >> 18) & 0x7FFu;
+            uint32_t d1 = (c >= 1 && ea + 4 < end) ? vm_read32(ea + 4) : 0;
+            if (m == 0x1824u) { n_1824++; last_1824 = d1; }
+            else if (m == 0x181Cu) { n_181c++; last_181c = d1; }
+            else if (m == 0x1808u) { n_1808++; }
+            else if (m == 0x0A74u) { n_a74++; last_a74 = d1; }
+            ea += 4u * (1u + c);
+        }
+    }
+    fprintf(stderr, "[3d-diag] #%ld put=%d nvis=%u cull=%u | 1824=%d(0x%X) 181C=%d(0x%X) 1808=%d A74=%d(0x%X) jmp=%d\n",
+            cnt, (int)(put1 - put0), nvis, cull, n_1824, last_1824, n_181c, last_181c, n_1808, n_a74, last_a74, n_jmp);
+    fflush(stderr);
+}
+#define TM_SP_WRAP(N) void func_##N##_lifted(ppu_context*); static int g_sp_i_##N = [] { g_sp_names[g_sp_n] = "f" #N; return g_sp_n++; }();     void func_##N(ppu_context* ctx) { g_sp_hits[g_sp_i_##N]++; tm_sp_report(); if (0x00645708u == 0x##N##u) { uint32_t _g = vm_read32(0x01A222C0u); uint32_t _p = _g ? vm_read32(_g + 8u) : 0; tm_3d_diag_00645708(0, _p); func_##N##_lifted(ctx); tm_3d_diag_00645708(1, _p); } else { func_##N##_lifted(ctx); } }
+#include "tm_scene_probe.inc"
+#endif
+#if defined(TM_FRAME_COUNTERS)
+/* TM_SCENEGATE=1: the 3D scene render function (found with TM_SCENEPROBE) returns early unless this+0x1148 != 0 and byte 0x00F2C43A != 0. */
+void func_006AD9DC_lifted(ppu_context*); void func_006ADB00_lifted(ppu_context*);
+static void tm_sg_log(const char* n, ppu_context* ctx, uint32_t a)
+{
+    static int on = -1; if (on < 0) on = tm_env_bool("TM_SCENEGATE", 0);
+    if (!on) return; if ((uint32_t)ctx->lr < 0x0010FD68u || (uint32_t)ctx->lr > 0x00110800u) return; /* only calls made by the scene render function */
+    static long c[3]; static std::mutex mx; std::lock_guard<std::mutex> lg(mx);
+    const int k = n[10] == '9' ? 0 : n[10] == 'B' ? 1 : 2; if ((c[k]++ % 240) == 0) fprintf(stderr, "[scenegate] %s(r3=0x%08X) -> 0x%08X (#%ld)\n", n, a, (uint32_t)ctx->gpr[3], c[k]);
+    if (k == 1 && (c[k] % 240) == 1) { const uint32_t o = (uint32_t)ctx->gpr[3]; if (o) fprintf(stderr, "[scenegate]   view obj 0x%08X: +0x08=0x%08X +0x8C=0x%08X +0x130=%d +0x00=0x%08X\n", o, vm_read32(o + 8), vm_read32(o + 0x8C), (int)(int8_t)vm_read8(o + 0x130), vm_read32(o)); }
+}
+void func_006AD9DC(ppu_context* ctx) { const uint32_t a = (uint32_t)ctx->gpr[3]; func_006AD9DC_lifted(ctx); tm_sg_log("func_006AD9DC", ctx, a); }
+void func_006ADB00(ppu_context* ctx) { const uint32_t a = (uint32_t)ctx->gpr[3]; func_006ADB00_lifted(ctx); tm_sg_log("func_006ADB00", ctx, a); }
+void func_0010FD68_lifted(ppu_context*);
+void func_0010FD68(ppu_context* ctx)
+{
+    static int on = -1; if (on < 0) on = tm_env_bool("TM_SCENEGATE", 0);
+    if (on) { static long n = 0; if ((n++ % 120) == 0)
+        fprintf(stderr, "[scenegate] #%ld this=0x%08X +0x1148=%u glob[0xF2C43A]=%u lr=0x%08X ui_vt=0x%08X\n", n, (uint32_t)ctx->gpr[3],
+                vm_read8((uint32_t)ctx->gpr[3] + 0x1148u), vm_read8(0x00F2C43Au), (uint32_t)ctx->lr, 0u); }
+    func_0010FD68_lifted(ctx);
+}
+#endif
 volatile long g_tm_players_upd, g_tm_frame_upd;
 void func_000DB394_lifted(ppu_context* ctx);
 void func_000DB394(ppu_context* ctx) { g_tm_players_upd++; tm_thread_hit("players::update"); func_000DB394_lifted(ctx); }
 void func_0010C898_lifted(ppu_context* ctx);
 void func_0010C898(ppu_context* ctx) {
     g_tm_frame_upd++; tm_thread_hit("Game::update");
+    if ((g_tm_frame_upd % 30) == 1) tm_nav_publish("game", 0, (uint32_t)g_tm_frame_upd);
     tm_fe_tick(ctx);
     {
         static int fw = -1; if (fw < 0) fw = getenv("TM_FORCEWORLD") ? 1 : 0;
@@ -3170,7 +3344,18 @@ static unsigned __stdcall tm_jq_worker(void* arg)
         { std::unique_lock<std::mutex> lk(s_jq_mx);
           s_jq_cv.wait(lk, [] { return !s_jq_q.empty(); });
           it = s_jq_q.front(); s_jq_q.pop_front(); }
+        static int s_js = -1; if (s_js < 0) { const char* e = getenv("TM_JQ_STATS"); s_js = e ? atoi(e) : 0; }
+        LARGE_INTEGER t0; ULONGLONG c0 = 0; if (s_js) { QueryPerformanceCounter(&t0); QueryThreadCycleTime(GetCurrentThread(), &c0); }
         int ran = spu_workload_dispatch_job(vm_base + it.bin, it.bin_size, it.job, it.size);
+        if (s_js) { LARGE_INTEGER t1, fq; ULONGLONG c1 = 0; QueryThreadCycleTime(GetCurrentThread(), &c1); QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&fq);
+            static std::mutex sm; static std::map<uint32_t, std::pair<uint64_t,double>> st; static std::map<uint32_t,double> cyc; static double last = 0; static LARGE_INTEGER base = t0;
+            double ms = (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)fq.QuadPart;
+            double now = (double)(t1.QuadPart - base.QuadPart) / (double)fq.QuadPart;
+            std::lock_guard<std::mutex> lg(sm); auto& e = st[it.bin]; e.first++; e.second += ms; cyc[it.bin] += (double)(c1 - c0);
+            if (now - last >= (double)s_js) { last = now; fprintf(stderr, "[jq-stats] t=%.0fs", now);
+                for (auto& kv : st) fprintf(stderr, " | bin=0x%08X n=%llu avg=%.1fms tot=%.0fms Mcyc/job=%.1f", kv.first, (unsigned long long)kv.second.first, kv.second.second / (double)kv.second.first, kv.second.second, cyc[kv.first] / 1e6 / (double)kv.second.first);
+                fprintf(stderr, "\n"); } }
+
         if (it.bin == 0x00E3BD80u) { static int k = 0; if (k++ < 6) {  /* TEMP: the cull job */
             fprintf(stderr, "[jq-cull] job=0x%08X ran=%d counter=0x%08X\n", it.job, ran, vm_read32(0x019307D0u)); } }
         { std::lock_guard<std::mutex> lk(s_jq_mx);
@@ -3349,6 +3534,4 @@ void func_00535120_lifted(ppu_context* ctx);
 void func_00535120(ppu_context* ctx) { tm_thread_hit("f_00535120"); func_00535120_lifted(ctx); }
 void func_004DE120_lifted(ppu_context* ctx);
 void func_004DE120(ppu_context* ctx) { tm_thread_hit("f_004DE120"); func_004DE120_lifted(ctx); }
-void func_00692918_lifted(ppu_context* ctx);
-void func_00692918(ppu_context* ctx) { tm_thread_hit("f_00692918"); func_00692918_lifted(ctx); }
 #endif /* TM_FRAME_COUNTERS */

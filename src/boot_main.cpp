@@ -30,6 +30,7 @@ void     ppu_hle_init(void);
 void     ppu_sysprx_register(void);
 void     ppu_fs_register(void);
 void     tm_hle_register_extra(void);   /* src/hle_extra.cpp */
+void     tm_register_spurs_attribute_abi(void); /* src/audio/spurs_attr_abi.cpp */
 void     tm_init_title_metadata(void);  /* src/hle_extra.cpp */
 void     tm_fbdump_tick(void);          /* src/hle_extra.cpp */
 void     tm_ef_kick_tick(void);         /* src/hle_extra.cpp */
@@ -707,9 +708,14 @@ int main(int argc, char** argv)
         return 2;
     }
 
+    /* RELEASE/GAMEPLAY profile: the runtime's ps3_log_verbose() defaults to VERBOSE whenever stderr is
+     * redirected (so debug captures stay full). Measured 2026-11-28: the same exe runs the menu at ~2.5 fps
+     * with a redirected stderr and ~39 fps with PS3_VERBOSE=0 (per-job/per-wait logging through one FILE
+     * lock). Default to quiet; diagnostic runs opt back in with PS3_VERBOSE=1 (tools/perf profiles). */
+    if (!getenv("PS3_VERBOSE")) _putenv("PS3_VERBOSE=0");
 #ifdef _WIN32
 #pragma comment(lib, "winmm.lib")
-    timeBeginPeriod(1);   /* 1ms timer resolution: the default ~15.6ms granularity
+    timeBeginPeriod(1);  /* 1ms timer resolution: the default ~15.6ms granularity
                            * inflates every sub-15ms wait (the game's event polls,
                            * usleeps) and throttled the whole title. */
     SetUnhandledExceptionFilter(tm_crash_filter);
@@ -759,6 +765,7 @@ int main(int argc, char** argv)
     ps3_load_prx_modules();  /* real system PRX (libsre) -> guest RAM + exports */
     fprintf(stderr,"[boot-dbg] after prx; before ppu_hle_init\n"); fflush(stderr);
     ppu_hle_init();          /* firmware import NID -> HLE handlers */
+    tm_register_spurs_attribute_abi(); /* SDK-private SPURS attribute ABI */
     tm_hle_register_extra(); /* first registration wins the ctx lookup */
     ppu_sysprx_register();   /* boot-critical CRT (sys_initialize_tls, ...) */
     ppu_fs_register();       /* cellFs VFS over the real game directory */
@@ -777,6 +784,7 @@ int main(int argc, char** argv)
     CreateThread(NULL, 0, hang_watchdog, NULL, 0, NULL);
 #endif
 
+    { extern void ps3_sampler_start(void); ps3_sampler_start(); } /* PS3_SAMPLE=<ms>: opt-in guest-PC sampler */
     printf("\n[boot] dispatching entry OPD 0x%08X (stack top 0x%08X)\n\n", entry, STACK_TOP);
 #ifdef _WIN32
     fprintf(stderr, "[boot] MAIN guest thread tid=%lu\n", (unsigned long)GetCurrentThreadId());

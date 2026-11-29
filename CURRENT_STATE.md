@@ -8,6 +8,10 @@
 - **Metodologia:** Recompilação Estática (PPU/SPU via `ps3recomp` branch `ydkj-master-bringup` + HLE Runtime C++)
 - **Marco Atual:** **M05 — Menu Principal Interativo & Seleção de Categorias** (`SELECT GAME CATEGORY` alcançado)
 
+## Compilação Release (2026-11-29)
+
+O travamento do Clang 23.1.5 não é um erro interno num arquivo só. `ppu_recomp_011.cpp` (20 MB) compila em `/O2` em 65 s com pico de cerca de 1,1 GB. `ppu_recomp_010.cpp` (48 MB) compila em 141 s com pico de cerca de 2,0 GB. Doze desses arquivos ao mesmo tempo passam da RAM livre de uma máquina de 32 GB e a troca de memória parece um travamento. O `CMakeLists.txt` limita o pool de compilação do Ninja a 3 e o link a 1, sem baixar `/O2`. O `build/twistedmetal.exe` Release foi gerado de novo (link ok). O executável antigo da raiz, de 2026-11-26, fica em `build/preserved/`.
+
 ---
 
 ## 1. Auditoria dos Componentes do Sistema
