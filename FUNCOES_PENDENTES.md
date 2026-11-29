@@ -1,10 +1,26 @@
 # Funcoes Pendentes / Incompletas - Twisted Metal 2012 Recomp
 
-Gerado em 2026-11-28. Classificacao conforme perfil do agente: PENDENTE / EM ANALISE / PARCIALMENTE TRADUZIDA / TRADUZIDA / VALIDADA.
+Atualizado em 2026-11-28. Classificacao: PENDENTE / EM ANALISE / PARCIALMENTE TRADUZIDA / TRADUZIDA / VALIDADA.
 
-## 1. Weak Fallbacks (no-op) - 132 funcoes
+## Traduzidas nesta sessao (nativas, substituindo weak no-op)
 
-Funcoes levantadas pelo lifter mas com implementacao fraca (corpo vazio `(void)ctx;`). Sao PENDENTE de traducao nativa real. Agrupadas por faixa de endereco (primeiros 3 digitos hex).
+- func_0064C410 (loadBar::finish) - escreve 1 em 0x0190FC89
+- func_00692924 (avi) - escreve byte arg em 0x019EBED3
+- func_004B6580 (Movie::d) - vm_write8(gpr3+0xCC, gpr4)
+- func_00360F68 (AL::f68) - leitura condicional
+- func_005A9034 (cw) - bit test/mask
+- func_007556B4 (fiosBaseCtor) - magic constants FI.../ob j 
+- func_0076756C (elemCtor) - init de estrutura FIOS
+- func_004740EC (stack-frame slot init) - C nativo em hle_extra.cpp (TRADUZIDA, compilacao OK)
+- func_004AA5D8 (introTail stack-frame slot init) - C nativo em hle_extra.cpp (TRADUZIDA, compilacao OK)
+- func_00980B20 (stack-frame slot init) - C nativo em hle_extra.cpp (TRADUZIDA, compilacao OK)
+- func_0064C410 (loadBar::finish) - C nativo: vm_write8(0x0190FC89,1) (TRADUZIDA, compilacao OK)
+- func_00692918 (avi) - C nativo: vm_write32(0x019EBED0, r3) (TRADUZIDA, compilacao OK)
+- func_00692924 (avi) - C nativo: vm_write8(0x019EBED3, r3) (TRADUZIDA, compilacao OK)
+
+## 1. Weak Fallbacks (no-op) restantes - 119 funcoes
+
+Agrupadas por faixa de endereco (primeiros 3 digitos hex).
 
 ### 0x012xxx - 1 funcoes
 
@@ -74,9 +90,9 @@ func_0034F060
 
 func_0035FBFC, func_0035FD84
 
-### 0x360xxx - 7 funcoes
+### 0x360xxx - 6 funcoes
 
-func_003609AC, func_00360B90, func_00360C3C, func_00360E84, func_00360EBC, func_00360F68, func_00360F88
+func_003609AC, func_00360B90, func_00360C3C, func_00360E84, func_00360EBC, func_00360F88
 
 ### 0x361xxx - 2 funcoes
 
@@ -142,9 +158,9 @@ func_00475150, func_00475450
 
 func_004AA5D8, func_004AA780, func_004AAA98
 
-### 0x4B6xxx - 2 funcoes
+### 0x4B6xxx - 1 funcoes
 
-func_004B6270, func_004B6580
+func_004B6270
 
 ### 0x4BDxxx - 1 funcoes
 
@@ -178,9 +194,9 @@ func_0056F7B0
 
 func_005A0AA0
 
-### 0x5A9xxx - 2 funcoes
+### 0x5A9xxx - 1 funcoes
 
-func_005A9034, func_005A92A0
+func_005A92A0
 
 ### 0x5B1xxx - 1 funcoes
 
@@ -230,10 +246,6 @@ func_0062EB40
 
 func_0064BA08
 
-### 0x64Cxxx - 1 funcoes
-
-func_0064C410
-
 ### 0x667xxx - 1 funcoes
 
 func_00667DF8
@@ -266,10 +278,6 @@ func_00678CE8
 
 func_00681630
 
-### 0x692xxx - 1 funcoes
-
-func_00692924
-
 ### 0x693xxx - 2 funcoes
 
 func_00693600, func_00693AD0
@@ -290,13 +298,9 @@ func_006AC648
 
 func_006AD8E8, func_006ADA38
 
-### 0x755xxx - 1 funcoes
+### 0x767xxx - 1 funcoes
 
-func_007556B4
-
-### 0x767xxx - 2 funcoes
-
-func_0076756C, func_007675D0
+func_007675D0
 
 ### 0x76Bxxx - 1 funcoes
 

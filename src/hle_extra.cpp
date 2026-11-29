@@ -591,27 +591,41 @@ void func_0034ACAC(ppu_context* ctx)
 /* The title's other logger, same log(level, fmt, ...) shape. Everything the
  * FIOS layer, the ArchiveLoader and the WorldLoader say goes here rather than
  * through 0x0034ACAC -- including the "Failed to load %s!" that ends the boot. */
-void func_00980B20_lifted(ppu_context* ctx);
 
 void func_00980B20(ppu_context* ctx)
 {
     static int on = -1;
     if (on < 0) on = tm_env_bool("TM_GAMELOG", 0);
     if (on) tm_game_log(ctx);
-    func_00980B20_lifted(ctx);
+    /* Native translation: stack-frame slot init (was lifted). */
+    ctx->gpr[3] = (int64_t)(int32_t)(0);
+    { uint64_t result = ctx->gpr[1] + ctx->gpr[3]; ctx->xer = (ctx->xer & ~(1u << 29)) | ((result < ctx->gpr[1]) ? (1u << 29) : 0); ctx->gpr[3] = result; }
+    vm_write64(ctx->gpr[3] + 0x40, ctx->gpr[5]);
+    vm_write64(ctx->gpr[3] + 0x48, ctx->gpr[6]);
+    vm_write64(ctx->gpr[3] + 0x50, ctx->gpr[7]);
+    vm_write64(ctx->gpr[3] + 0x58, ctx->gpr[8]);
+    vm_write64(ctx->gpr[3] + 0x60, ctx->gpr[9]);
+    vm_write64(ctx->gpr[3] + 0x68, ctx->gpr[10]);
 }
 
 /* And a third, log(channel, fmt, ...), used by the Ui state machine -- the
  * "!@#$%^&* UiLegal_N::onEnter() triggered at [%f]" line every legal screen
  * prints comes through here, timestamp and all. */
-void func_004740EC_lifted(ppu_context* ctx);
 
 void func_004740EC(ppu_context* ctx)
 {
     static int on = -1;
     if (on < 0) on = tm_env_bool("TM_GAMELOG", 0);
     if (on) tm_game_log(ctx);
-    func_004740EC_lifted(ctx);
+    /* Native translation: stack-frame slot init (was lifted). */
+    ctx->gpr[3] = (int64_t)(int32_t)(0);
+    { uint64_t result = ctx->gpr[1] + ctx->gpr[3]; ctx->xer = (ctx->xer & ~(1u << 29)) | ((result < ctx->gpr[1]) ? (1u << 29) : 0); ctx->gpr[3] = result; }
+    vm_write64(ctx->gpr[3] + 0x40, ctx->gpr[5]);
+    vm_write64(ctx->gpr[3] + 0x48, ctx->gpr[6]);
+    vm_write64(ctx->gpr[3] + 0x50, ctx->gpr[7]);
+    vm_write64(ctx->gpr[3] + 0x58, ctx->gpr[8]);
+    vm_write64(ctx->gpr[3] + 0x60, ctx->gpr[9]);
+    vm_write64(ctx->gpr[3] + 0x68, ctx->gpr[10]);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1539,7 +1553,6 @@ void func_006ADA38(ppu_context* ctx) {
     tm_trace("MoviePlayer::b", func_006ADA38_lifted, ctx);
     tm_movie_flag_clear(__func__);
 }
-void func_004AA5D8_lifted(ppu_context* ctx);
 /* Called from IntroMovie::update once its timer expires, as (7, 0x00CBECA0).
  * If that pointer is a movie name this is the call that should start one. */
 void func_004AA5D8(ppu_context* ctx)
@@ -1550,7 +1563,15 @@ void func_004AA5D8(ppu_context* ctx)
                 (uint32_t)ctx->gpr[4], tm_gstr((uint32_t)ctx->gpr[4], b, sizeof b));
         fflush(stderr);
     }
-    func_004AA5D8_lifted(ctx);
+    /* Native translation: stack-frame slot init (was lifted). */
+    ctx->gpr[3] = (int64_t)(int32_t)(0);
+    { uint64_t result = ctx->gpr[1] + ctx->gpr[3]; ctx->xer = (ctx->xer & ~(1u << 29)) | ((result < ctx->gpr[1]) ? (1u << 29) : 0); ctx->gpr[3] = result; }
+    vm_write64(ctx->gpr[3] + 0x40, ctx->gpr[5]);
+    vm_write64(ctx->gpr[3] + 0x48, ctx->gpr[6]);
+    vm_write64(ctx->gpr[3] + 0x50, ctx->gpr[7]);
+    vm_write64(ctx->gpr[3] + 0x58, ctx->gpr[8]);
+    vm_write64(ctx->gpr[3] + 0x60, ctx->gpr[9]);
+    vm_write64(ctx->gpr[3] + 0x68, ctx->gpr[10]);
 }
 void func_0034F060_lifted(ppu_context* ctx);
 /* stringTable::get(table, id). IntroMovie::onEnter asks it for ids 0x400 and
@@ -1947,8 +1968,7 @@ void func_0056EF3C_lifted(ppu_context* ctx);
 void func_0056EF3C(ppu_context* ctx) { tm_trace("avi::0056EF3C", func_0056EF3C_lifted, ctx); }
 void func_0056F7B0_lifted(ppu_context* ctx);
 void func_0056F7B0(ppu_context* ctx) { tm_trace("avi::0056F7B0", func_0056F7B0_lifted, ctx); }
-void func_00692924_lifted(ppu_context* ctx);
-void func_00692924(ppu_context* ctx) { tm_trace("avi::00692924", func_00692924_lifted, ctx); }
+void func_00692924(ppu_context* ctx) { vm_write8(0x019EBED3u, (uint8_t)ctx->gpr[3]); }
 void func_00693600_lifted(ppu_context* ctx);
 void func_00693600(ppu_context* ctx) { tm_trace("avi::00693600", func_00693600_lifted, ctx); }
 void func_00693AD0_lifted(ppu_context* ctx);
@@ -2066,9 +2086,8 @@ void func_0064BA08(ppu_context* ctx)
  * and the loading-screen thread both spin until one of them runs, so knowing
  * whether either is ever reached separates "the load is unfinished" from "the
  * load finished and nobody said so". */
-void func_0064C410_lifted(ppu_context* ctx);
 void func_0010E57C_lifted(ppu_context* ctx);
-void func_0064C410(ppu_context* ctx) { tm_trace("loadBar::finish", func_0064C410_lifted, ctx); }
+void func_0064C410(ppu_context* ctx) { /* native: load-complete byte */ vm_write8(0x0190FC89u, 1); }
 void func_0010E57C(ppu_context* ctx) { tm_trace("setLoadDone", func_0010E57C_lifted, ctx); }
 void func_0036204C(ppu_context* ctx)
 {
@@ -3157,7 +3176,40 @@ static void tm_sp_report()
         std::string line = "[sceneprobe]"; for (int i = 0; i < g_sp_n; i++) { long h = g_sp_hits[i]; if (h != prev[i]) { char b[64]; snprintf(b, sizeof b, " %s=%ld(+%ld)", g_sp_names[i], h, h - prev[i]); line += b; prev[i] = h; } }
         fprintf(stderr, "%s\n", line.c_str()); fflush(stderr); } }).detach(); });
 }
-#define TM_SP_WRAP(N) void func_##N##_lifted(ppu_context*); static int g_sp_i_##N = [] { g_sp_names[g_sp_n] = "f" #N; return g_sp_n++; }();     void func_##N(ppu_context* ctx) { g_sp_hits[g_sp_i_##N]++; tm_sp_report(); func_##N##_lifted(ctx); }
+static void tm_3d_diag_00645708(int after, uint32_t put0)
+{
+    static int on = -1; if (on < 0) on = tm_env_bool("TM_3D_DIAG", 0);
+    if (!on) return;
+    static long cnt = 0;
+    if (!after) { cnt++; return; }
+    if (cnt > 5 && (cnt % 30) != 1) return;
+    uint32_t gcm = vm_read32(0x01A222C0u);
+    uint32_t put1 = gcm ? vm_read32(gcm + 8u) : 0;
+    uint32_t arr = vm_read32(0x019307A4u), nvis = vm_read32(0x019307ACu);
+    uint32_t vis = vm_read32(0x019307C4u), cull = vm_read32(0x019307D0u);
+    int n_1824 = 0, n_181c = 0, n_1808 = 0, n_a74 = 0, n_jmp = 0;
+    uint32_t last_a74 = 0xFFFF, last_1824 = 0, last_181c = 0;
+    if (put1 > put0 && put1 - put0 < 65536 && put0 >= 0x20000000u && put1 < 0x30000000u) {
+        uint32_t ea = put0, end = put1;
+        while (ea < end) {
+            uint32_t w = vm_read32(ea);
+            uint32_t type = (w >> 29) & 7u;
+            if (type == 1 || type == 3 || (w & 3u) == 1 || (w & 3u) == 2) { n_jmp++; ea += 4; continue; }
+            if (type != 0 && type != 2) { ea += 4; continue; }
+            uint32_t m = w & 0xFFFCu; uint32_t c = (w >> 18) & 0x7FFu;
+            uint32_t d1 = (c >= 1 && ea + 4 < end) ? vm_read32(ea + 4) : 0;
+            if (m == 0x1824u) { n_1824++; last_1824 = d1; }
+            else if (m == 0x181Cu) { n_181c++; last_181c = d1; }
+            else if (m == 0x1808u) { n_1808++; }
+            else if (m == 0x0A74u) { n_a74++; last_a74 = d1; }
+            ea += 4u * (1u + c);
+        }
+    }
+    fprintf(stderr, "[3d-diag] #%ld put=%d nvis=%u cull=%u | 1824=%d(0x%X) 181C=%d(0x%X) 1808=%d A74=%d(0x%X) jmp=%d\n",
+            cnt, (int)(put1 - put0), nvis, cull, n_1824, last_1824, n_181c, last_181c, n_1808, n_a74, last_a74, n_jmp);
+    fflush(stderr);
+}
+#define TM_SP_WRAP(N) void func_##N##_lifted(ppu_context*); static int g_sp_i_##N = [] { g_sp_names[g_sp_n] = "f" #N; return g_sp_n++; }();     void func_##N(ppu_context* ctx) { g_sp_hits[g_sp_i_##N]++; tm_sp_report(); if (0x00645708u == 0x##N##u) { uint32_t _g = vm_read32(0x01A222C0u); uint32_t _p = _g ? vm_read32(_g + 8u) : 0; tm_3d_diag_00645708(0, _p); func_##N##_lifted(ctx); tm_3d_diag_00645708(1, _p); } else { func_##N##_lifted(ctx); } }
 #include "tm_scene_probe.inc"
 #endif
 #if defined(TM_FRAME_COUNTERS)
@@ -3478,6 +3530,5 @@ void func_00535120_lifted(ppu_context* ctx);
 void func_00535120(ppu_context* ctx) { tm_thread_hit("f_00535120"); func_00535120_lifted(ctx); }
 void func_004DE120_lifted(ppu_context* ctx);
 void func_004DE120(ppu_context* ctx) { tm_thread_hit("f_004DE120"); func_004DE120_lifted(ctx); }
-void func_00692918_lifted(ppu_context* ctx);
-void func_00692918(ppu_context* ctx) { tm_thread_hit("f_00692918"); func_00692918_lifted(ctx); }
+void func_00692918(ppu_context* ctx) { tm_thread_hit("f_00692918"); vm_write32(0x019EBED0u, (uint32_t)ctx->gpr[3]); }
 #endif /* TM_FRAME_COUNTERS */
