@@ -31,6 +31,7 @@ file(GLOB_RECURSE SPU_SOURCES "src/spu_gen/*.c")
 add_executable(twistedmetal
     "${CMAKE_CURRENT_SOURCE_DIR}/src/boot_main.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/hle_extra.cpp"     # imports the runtime lacks
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/tm_inflate_fast.cpp" # Calypso table-driven fast path
     "${CMAKE_CURRENT_SOURCE_DIR}/src/tm_inflate.cpp"    # host DEFLATE for the SPU decompressor
     "${CMAKE_CURRENT_SOURCE_DIR}/src/vdec_mf.cpp"       # H.264 for cellVdec, on the Media Foundation MFT
     "${CMAKE_CURRENT_SOURCE_DIR}/src/vdec_hle.cpp"      # the cellVdec*Ex entry points the title actually calls

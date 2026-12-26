@@ -19,6 +19,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <new>
+
+extern "C" int tm_inflate_fast(uint8_t*, uint32_t, const uint8_t*, uint32_t);
 
 namespace {
 
@@ -130,16 +133,23 @@ extern "C" int tm_inflate(uint8_t* out, uint32_t out_cap, const uint8_t* src, ui
      * directly into `out` would clobber `src`. */
     uint8_t stack_src[65536];
     uint8_t* heap_src = nullptr;
-    const bool overlaps = (out < src + src_len) && (src < out + out_cap);
+    const uintptr_t out_addr = (uintptr_t)out, src_addr = (uintptr_t)src;
+    const bool overlaps = out_addr <= src_addr ? src_addr - out_addr < out_cap
+                                                : out_addr - src_addr < src_len;
     if (overlaps) {
         uint8_t* copy = (src_len <= sizeof(stack_src))
             ? stack_src
-            : (heap_src = new uint8_t[src_len]);
+            : (heap_src = new (std::nothrow) uint8_t[src_len]);
         if (!copy) return -1;
         memcpy(copy, src, src_len);
         src = copy;
     }
     auto free_copy = [&]() { delete[] heap_src; };
+
+    // Fast path only after protecting overlapping input. On failure, retry
+    // the original decoder with the original, unmodified source.
+    const int quick = tm_inflate_fast(out, out_cap, src, src_len);
+    if (quick >= 0) { free_copy(); return quick; }
 
     uint32_t start = 0;
     if (src_len >= 2 && (src[0] & 0x0F) == 8 && ((src[0] << 8) | src[1]) % 31 == 0)

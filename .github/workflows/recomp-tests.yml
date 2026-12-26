@@ -55,6 +55,9 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -Werror ../integration/upstream/tm_inflate.cpp ../integration/upstream/tm_inflate_test.cpp -o /tmp/tm_inflate_test
           /tmp/tm_inflate_test
 
+      - name: Test Calypso fast inflater against zlib (synthetic only)
+        run: python3 -m unittest discover -s ../integration/calypso -p "test_*.py" -v
+
       - name: Test FranklinCG SPURS Taskset layout (synthetic only)
         run: |
           gcc -std=c11 -O2 -Wall -Wextra -Werror ../integration/upstream/franklin_taskset_probe.c -o /tmp/tm_taskset_probe

@@ -128,3 +128,8 @@ $env:TM_FORCEWORLD = "15,direct"
 ## ⚖️ Avisos Legais
 
 Este repositório contém estritamente código-fonte aberto, scripts de análise e ferramentas de recompilação estática. **Nenhum arquivo binário protegido por direitos autorais, imagem de disco, ELF descriptografado ou asset de áudio/vídeo da Sony/Eat Sleep Play está hospedado neste repositório.**
+
+
+## Integração experimental do Calypso
+
+O código-fonte inclui uma rotina acelerada de descompactação do Calypso integrada ao caminho existente, com testes sintéticos e alternativa para o decodificador anterior. A integração ainda precisa de compilação e teste com o jogo no Windows; ela não transfere os demais recursos do Calypso nem comprova execução 100% sem interpretação. Detalhes e testes: [integration/calypso/README.md](integration/calypso/README.md).
